@@ -13,6 +13,30 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.3.40] - 2026-11-30
+
+### Added
+
+- Every Hulala Host publishes a managed `hulala` skill to
+  `~/.agents/skills/hulala/SKILL.md` — what Hulala is, how it relates to
+  DeepSeek Harness, the three projects and their repositories, where its state
+  and configuration live, every slash command and every default shortcut, plus
+  the invitation to clone the public source into a temp directory when a question
+  needs the code. The document carries the release version and is rewritten when
+  the installed release changes, so `hulala update` keeps it current; a hand edit
+  is replaced. DSH's skill provider scans the same directory, so the model
+  discovers it without a second mechanism.
+
+### Changed
+
+- A Session's system prompt now opens with Hulala's own identity — "You are
+  Hulala, an AI agent built on DeepSeek Harness." — instead of DeepSeek Harness's
+  upstream sentence, which had models answer as if the product *were* the
+  Harness. The Host rewrites the `harness:identity` section on DSH's public
+  `system-prompt/assemble` waterfall, so neither a DSH upgrade nor a profile
+  rewrite can put the old line back; the server test fails if upstream renames
+  the section or rewords the sentence.
+
 ## [0.3.39] - 2026-11-27
 
 ### Added

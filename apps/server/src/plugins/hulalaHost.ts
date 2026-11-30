@@ -23,7 +23,9 @@ import { apiGitPlugin } from './apiGit.ts'
 import { apiPastePlugin } from './apiPaste.ts'
 import { apiStartupPlugin } from './apiStartup.ts'
 import { commandTasksPlugin } from './commandTasks.ts'
+import { promptIdentityPlugin } from './promptIdentity.ts'
 import { readComposition, type Composition } from './composition.ts'
+import { ensureHulalaSkill } from '../skills/managedSkill.ts'
 
 /** Host transport facts exposed to sibling plugins and the Host bootstrap. */
 export interface HulalaHostService {
@@ -67,6 +69,14 @@ async function ensureConnection(ctx: Context): Promise<void> {
  */
 export async function apply(ctx: Context, config: ServerConfig): Promise<void> {
   const paths = await ensureHulalaPaths(config.hulalaRoot, config.workspaceRoot)
+  // The `hulala` skill is a product document that names this release, so the
+  // boot that knows the release is the one that publishes it: an update rewrites
+  // it, and a rollback rewrites the older text back. A home this process cannot
+  // write is reported and survives; documentation is not a reason to fail boot.
+  const skill = await ensureHulalaSkill(config.version)
+  if (skill.status === 'failed') {
+    console.error(`hulala: the hulala skill at ${skill.path} is stale: ${skill.reason ?? 'unknown error'}`)
+  }
   const webServer = await ensureWebServer(ctx, config.port)
   await ensureConnection(ctx)
   const connection = ctx.get('connection')
@@ -124,6 +134,9 @@ export async function apply(ctx: Context, config: ServerConfig): Promise<void> {
     'hulala-host: readiness route',
   )
 
+  // First, and awaited: the identity rewrite answers every prompt assembly, so
+  // it must be listening before any client can open a Session on this Host.
+  await ctx.plugin(promptIdentityPlugin)
   // `/tasks` reads the Host schedule service directly: listing is a human
   // command, not a model turn, and the client only renders the text. Not
   // awaited: a composition without the `schedule` row simply has no command.

@@ -66,7 +66,13 @@ export async function bootHostInNode(options: { hulalaRoot: string; workspaceRoo
     '--hulala-home', options.hulalaRoot,
     '--workspace-root', options.workspaceRoot,
     '--port', '0',
-  ], { cwd: repositoryRoot, stdio: ['ignore', 'pipe', 'pipe'] })
+  ], {
+    cwd: repositoryRoot,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    // The Host publishes the managed `hulala` skill into the shared agent home.
+    // Inject it, or a test would write into the real `~/.agents`.
+    env: { ...process.env, DSH_AGENTS_HOME: join(options.hulalaRoot, 'agents') },
+  })
   let buffer = ''
   child.stdout.setEncoding('utf8')
   let stderr = ''

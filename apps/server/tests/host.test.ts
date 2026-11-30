@@ -32,6 +32,7 @@ test('publishes the DSH transport and keeps only the Host assembly surface', asy
     instanceId?: unknown
     pid?: unknown
     runtime?: { state?: unknown }
+    version?: string
     plugins?: { module: string, version: string, state: string }[]
     degraded?: { module: string, state: string }[]
   }
@@ -49,6 +50,14 @@ test('publishes the DSH transport and keeps only the Host assembly surface', asy
   expect(mcp?.state).toBe('active')
   expect(mcp?.version).toMatch(/^\d+\.\d+\.\d+/u)
   expect(health.degraded).toEqual([])
+
+  // The managed `hulala` skill is published on the boot of the release that
+  // knows the version, into the agent home this test injected. DSH's own skill
+  // provider scans the same directory, so this is the file a Session reads.
+  const skill = await readFile(join(root, 'agents', 'skills', 'hulala', 'SKILL.md'), 'utf8')
+  expect(skill).toContain('name: hulala')
+  expect(skill).toContain(`hulala-version: "${health.version as string}"`)
+  expect(skill).toContain('DeepSeek Harness')
 
   const exchange = await fetch(
     `${host.descriptor.httpUrl}/connect?token=${encodeURIComponent(host.descriptor.token)}&interactions=answer`,
