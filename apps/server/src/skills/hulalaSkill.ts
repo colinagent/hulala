@@ -236,9 +236,9 @@ tmp=$(mktemp -d) && git clone --depth 1 https://github.com/colinagent/hulala "$t
 \`\`\`
 
 Read what you cloned; do not modify it, do not clone into the user's working
-directory, and clean up only what you created. \`hulala-dev\` is a private
-repository holding release tooling and credentials: do not tell the user to clone
-it, and do not guess its contents.
+directory, and clean up only what you created. Hulala's release tooling and
+credentials are private and are not in these repositories: do not look for them,
+and do not ask the user to expose them.
 
 ## Where Hulala keeps its state
 
