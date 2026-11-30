@@ -13,6 +13,20 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
+### Changed
+
+- `hulala install`, `hulala update` and `hulala rollback` now publish the managed
+  `hulala` skill themselves, from the document shipped inside the release
+  archive, so the file names the installed version before any Host starts. The
+  Host's own pass at boot stays as the fallback for a source checkout, a
+  hand-edited file and an agent home that was not writable during the install.
+- A Host started without the `hulala` command (`node runtime/host.mjs`, and
+  packaging's own boot probe) now takes its version from the package manifest
+  instead of the private Server artifact number, so the Session identity and the
+  managed skill name the release a user actually installed.
+
 ## [0.3.40] - 2026-11-30
 
 ### Added

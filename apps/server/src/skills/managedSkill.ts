@@ -22,8 +22,8 @@
  * @module hulala-server/skills/managed-skill
  */
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
+import { resolveAgentsHome } from '@deepseek-ai/dsh-home-paths'
 import { renderHulalaSkill } from './hulalaSkill.ts'
 
 /** Where the skill lives, relative to the agent home, for a reader to quote. */
@@ -42,16 +42,16 @@ export interface ManagedSkill {
 /**
  * The shared agent home DSH's skill provider scans.
  *
- * Mirrors `resolveAgentsHome` from `@deepseek-ai/dsh-home-paths`, which is what
- * the provider itself uses: an explicit `DSH_AGENTS_HOME` wins, otherwise
- * `~/.agents`. An empty variable is absence, not a directory.
+ * The provider resolves it through `resolveAgentsHome`, so this is that same
+ * function rather than a second rule: `$DSH_AGENTS_HOME` when it is set and
+ * non-empty, `~/.agents` otherwise. The client's install-time publisher
+ * (`apps/cli/src/distribution/skill.ts`) calls it too, which is what keeps the
+ * boot-time and install-time copies on one path.
  * @param env - environment to read; injected by tests.
  * @returns the absolute agent home.
  */
 export function agentsHome(env: Readonly<Record<string, string | undefined>> = process.env): string {
-  const configured = env.DSH_AGENTS_HOME?.trim()
-  if (configured !== undefined && configured !== '') return resolve(configured)
-  return join(homedir(), '.agents')
+  return resolveAgentsHome(undefined, env)
 }
 
 /**

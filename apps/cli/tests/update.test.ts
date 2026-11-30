@@ -37,7 +37,7 @@ const index = (stable = '0.2.0', preview = '0.3.0-beta.1') => ({
 
 const cleanups: Array<() => Promise<void> | void> = []
 const savedEnv = new Map<string, string | undefined>()
-const ENV_KEYS = ['HOME', 'HULALA_HOME', 'HULALA_INSTALL_ROOT', 'HULALA_INSTALL_SOURCE', 'HULALA_PACKAGE_ROOT', 'HULALA_RELEASE_INDEX_URL'] as const
+const ENV_KEYS = ['HOME', 'DSH_AGENTS_HOME', 'HULALA_HOME', 'HULALA_INSTALL_ROOT', 'HULALA_INSTALL_SOURCE', 'HULALA_PACKAGE_ROOT', 'HULALA_RELEASE_INDEX_URL'] as const
 for (const key of ENV_KEYS) savedEnv.set(key, process.env[key])
 
 afterEach(async () => {
@@ -181,6 +181,9 @@ async function releasePackage(root: string, version: string): Promise<string> {
     await mkdir(join(directory, file, '..'), { recursive: true })
     await writeFile(join(directory, file), 'fixture ' + file)
   }
+  // A release carries its managed agent skill rendered for its own version.
+  await mkdir(join(directory, 'skills', 'hulala'), { recursive: true })
+  await writeFile(join(directory, 'skills', 'hulala', 'SKILL.md'), `---\nname: hulala\nmetadata:\n  hulala-version: "${version}"\n---\n`)
   const manifest: PackageManifest = {
     format: 1,
     product: 'hulala',
@@ -215,12 +218,19 @@ test('hulala update replaces the installed version, keeps the previous one and r
   process.env.HULALA_INSTALL_ROOT = installRoot
   process.env.HULALA_INSTALL_SOURCE = 'standalone'
   // Shell profile registration must never reach the developer's own home.
+  // `homedir()` in the test runner keeps the home the process started with, so
+  // the managed-skill writer is pointed at the fixture explicitly.
   process.env.HOME = root
+  process.env.DSH_AGENTS_HOME = join(root, 'agents')
   delete process.env.HULALA_PACKAGE_ROOT
 
   const first = await releasePackage(root, '1.0.0')
   expect(await runDistributionCommand('install', ['--from', first, '--root', installRoot, '--bin', binDir, '--no-add-to-path'])).toBe(0)
   expect((await readInstallation(installRoot)).current.version).toBe('1.0.0')
+  // The action that changes the installed version publishes the release's skill,
+  // before any Host starts: the document names the version that was installed.
+  const skill = join(root, 'agents', 'skills', 'hulala', 'SKILL.md')
+  expect(await readFile(skill, 'utf8')).toContain('hulala-version: "1.0.0"')
 
   const second = await releasePackage(root, '2.0.0')
   const archive = join(root, 'hulala-2.0.0.tar.gz')
@@ -302,6 +312,7 @@ test('hulala update downloads when nothing is cached, reuses a prefetched releas
   process.env.HULALA_INSTALL_ROOT = installRoot
   process.env.HULALA_INSTALL_SOURCE = 'standalone'
   process.env.HOME = root
+  process.env.DSH_AGENTS_HOME = join(root, 'agents')
   delete process.env.HULALA_PACKAGE_ROOT
 
   const first = await releasePackage(root, '1.0.0')

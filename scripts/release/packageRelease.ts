@@ -15,6 +15,7 @@
  *   runtime/package.json       dependency list the released npm lock resolves
  *   runtime/package-lock.json  the lock `npm ci` uses at install time
  *   runtime/patches/           the two bun patches, applied after npm ci
+ *   skills/hulala/SKILL.md     the managed agent skill, rendered for this version
  *   manifest.json              package integrity manifest
  *
  * The dependency tree is NOT in the archive: `npm ci` (or the per-target runtime
@@ -34,6 +35,7 @@
 import { chmod, copyFile, cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { packageFiles, verifyPackage, type PackageManifest } from '@hulala/distribution/manifest'
+import { renderHulalaSkill } from '../../apps/server/src/skills/hulalaSkill.ts'
 import { installDependencies } from '../../apps/cli/src/distribution/dependencies.ts'
 import { bundleEditor } from './editorBundle.ts'
 import { bundleClipboardHelper, bundleNativeTools } from './nativeTools.ts'
@@ -157,8 +159,21 @@ const engines = await readdir(join(staging, 'runtime', 'node_modules', '@deepsee
 if (engines.some(name => name.startsWith('libreoffice-kit-')))
   throw new Error('the LibreOffice engine is still installed; review the pruning rule before shipping')
 
+// The managed `hulala` skill ships rendered for this release so `hulala install`,
+// `hulala update` and `hulala rollback` can publish it without starting a Host.
+// It comes from the same module the Host renders at boot, so the two writers can
+// never disagree, and the version in the document is this release's by
+// construction rather than by a second interpolation.
+await mkdir(join(staging, 'skills', 'hulala'), { recursive: true, mode: 0o700 })
+await writeFile(join(staging, 'skills', 'hulala', 'SKILL.md'), renderHulalaSkill(version), { mode: 0o644 })
+
+// The manifest names the release, and the packaged Host reads it for its own
+// version when no `HULALA_VERSION` was passed (a hand-started Host, this probe).
+// It must exist before that boot.
+await writeFile(join(staging, 'package.json'), `${JSON.stringify({ name: 'hulala', version, private: true, type: 'module' }, null, 2)}\n`, { mode: 0o600 })
+
 console.log('Booting the packaged Host...')
-await run([process.execPath, 'scripts/release/checkPackagedHost.ts', '--package', staging], repositoryRoot)
+await run([process.execPath, 'scripts/release/checkPackagedHost.ts', '--package', staging, '--version', version], repositoryRoot)
 
 // The dependency tree is installed on the user's machine from this lock (the
 // archive carries no node_modules), so the lock ships beside the archive and the
@@ -166,7 +181,6 @@ await run([process.execPath, 'scripts/release/checkPackagedHost.ts', '--package'
 await copyFile(join(staging, 'runtime', 'package-lock.json'), join(outputRoot, 'runtime-package-lock.json'))
 await rm(join(staging, 'runtime', 'node_modules'), { recursive: true, force: true })
 
-await writeFile(join(staging, 'package.json'), `${JSON.stringify({ name: 'hulala', version, private: true, type: 'module' }, null, 2)}\n`, { mode: 0o600 })
 async function removeSourceMaps(directory: string): Promise<void> {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name)

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { chmod, mkdir, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { HulalaPaths } from '@hulala/desktop-contracts'
@@ -25,6 +26,33 @@ export interface ServerConfig {
   daemon: boolean
 }
 
+/**
+ * The Hulala release this Host belongs to.
+ *
+ * The `hulala` command passes it as `HULALA_VERSION`, which is how an installed
+ * Host knows the release a user picked. A Host started from a packaged tree by
+ * hand (`node runtime/host.mjs`, which packaging's own boot probe does) has no
+ * such variable, and the private Server version is the wrong answer for it: that
+ * number names the compiled artifact, not the release, so it would put the wrong
+ * version into the Session identity and the managed skill. Such a Host reads its
+ * own package manifest instead, which is the release's version by construction.
+ * The private constant remains the last resort for a bare development bundle.
+ * @returns the release version, without a leading `v`.
+ */
+export function releaseVersion(): string {
+  const assigned = process.env.HULALA_VERSION?.trim()
+  if (assigned !== undefined && assigned !== '') return assigned
+  try {
+    const manifest: unknown = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'))
+    const version = (manifest as { version?: unknown } | null)?.version
+    if (typeof version === 'string' && version !== '') return version
+  } catch {
+    // No readable manifest beside the entry: fall through to the bundle's
+    // version rather than failing a Host boot over a label.
+  }
+  return HULALA_VERSION
+}
+
 export function parseServerConfig(argv = process.argv.slice(2)): ServerConfig {
   const option = (name: string): string | undefined => {
     const index = argv.indexOf(name)
@@ -38,7 +66,7 @@ export function parseServerConfig(argv = process.argv.slice(2)): ServerConfig {
     port,
     hulalaRoot: option('--hulala-home') ?? process.env.HULALA_HOME,
     workspaceRoot: option('--workspace-root') ?? process.env.HULALA_WORKSPACE_ROOT,
-    version: process.env.HULALA_VERSION ?? HULALA_VERSION,
+    version: releaseVersion(),
     daemon: argv.includes('--daemon') || process.env.HULALA_HOST_DAEMON === '1',
   }
 }

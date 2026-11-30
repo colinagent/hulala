@@ -9,7 +9,7 @@
  *
  * @module hulala/release/check-packaged-host
  */
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -26,6 +26,7 @@ const directory = resolve(staging)
 const node = argument('--node') ?? Bun.which('node')
 if (node === null) throw new Error('no node on PATH to boot the packaged Host with')
 const timeout = Number(argument('--timeout') ?? '120')
+const version = argument('--version') ?? ''
 const root = await mkdtemp(join(tmpdir(), 'hulala packaged host '))
 const state = join(root, 'state'), workspace = join(root, 'workspace')
 
@@ -40,7 +41,19 @@ try {
     cwd: root,
     stdout: 'pipe',
     stderr: 'pipe',
-    env: { ...process.env, HULALA_HOME: state, HULALA_WORKSPACE_ROOT: workspace, HULALA_HOST_DAEMON: '' },
+    // The probe is a real Host boot, so it publishes the managed `hulala` skill
+    // like one: inject the agent home or packaging writes into the operator's
+    // `~/.agents`. `HULALA_VERSION` stays unset on purpose — the packaged Host
+    // falls back to its own manifest, and that fallback is part of what this
+    // probe proves.
+    env: {
+      ...process.env,
+      HULALA_HOME: state,
+      HULALA_WORKSPACE_ROOT: workspace,
+      HULALA_HOST_DAEMON: '',
+      DSH_AGENTS_HOME: join(root, 'agents'),
+      HULALA_VERSION: '',
+    },
   })
   const completed = (async () => {
     let stdout = ''
@@ -73,6 +86,14 @@ try {
       const output = stdout + stderr
       const broken = output.split('\n').filter(value => /failed to import|pending \(waiting for/.test(value))
       if (broken.length > 0) throw new Error(`the packaged Host has plugins that did not load:\n${broken.join('\n')}`)
+      // The boot published the managed skill into the injected agent home. Its
+      // version is the release's, from the package manifest this Host read for
+      // itself — a private artifact version here means the fallback regressed and
+      // every user's Session would be told the wrong release.
+      const skill = await readFile(join(root, 'agents', 'skills', 'hulala', 'SKILL.md'), 'utf8').catch(() => '')
+      if (version !== '' && !skill.includes(`hulala-version: "${version}"`)) {
+        throw new Error(`the packaged Host published no skill for ${version} (agent home: ${join(root, 'agents')})`)
+      }
       child.kill('SIGTERM')
       const code = await Promise.race([child.exited, Bun.sleep(15000).then(() => 'timeout')])
       if (code !== 0) throw new Error(`the packaged Host did not stop cleanly on SIGTERM (${String(code)})`)

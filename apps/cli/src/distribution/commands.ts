@@ -15,6 +15,7 @@ import { verifyPackage } from '@hulala/distribution/manifest'
 import { latestRelease, releaseAvailable } from '../update/check.js'
 import { packageManagerUpdate, runPackageManagerUpdate, type ManagedSource } from '../update/packageManager.js'
 import { Installation, installedDirectory, installationReceipt, readInstallation, withInstallationLock } from './install.js'
+import { publishPackagedSkill } from './skill.js'
 import { validateNativeCandidate } from './validate.js'
 import { addCommandPath, removeCommandPath, userPathDirectories } from './path.js'
 import { deferWindowsUninstall } from './deferred-uninstall.js'
@@ -25,6 +26,12 @@ import { ensureRuntimeDependencies, type RuntimeAssets } from './dependencies.js
 function displayPath(path: string): string {
   const home = homedir()
   return path.startsWith(home + '/') ? '~' + path.slice(home.length) : path
+}
+
+/** Publish the installed release's managed `hulala` skill, reporting a failure it cannot afford to raise. */
+async function publishSkill(packageRoot: string): Promise<void> {
+  const published = await publishPackagedSkill(packageRoot)
+  if (published.status === 'failed') console.error(`hulala: warning: the hulala skill at ${published.path ?? 'the agent home'} was not written: ${published.reason ?? 'unknown error'}`)
 }
 
 /**
@@ -343,6 +350,7 @@ export async function runDistributionCommand(command: string, args: string[]): P
       await install.checkData(before.previous)
       await validateNativeCandidate(installedDirectory(root, before.previous), before.previous.version)
       const active = await install.activate(before.previous)
+      await publishSkill(installedDirectory(root, active.current))
       const stopped = await stopStaleHost(active.current.version)
       console.log('Rolled back to Hulala ' + active.current.version)
       if (stopped !== undefined) console.log(`Stopped the Hulala Host ${stopped}; the next start uses ${active.current.version}.`)
@@ -427,6 +435,9 @@ export async function runDistributionCommand(command: string, args: string[]): P
       try { candidate = await install.stage(source, validateNativeCandidate, input.force) } finally { clearInterval(heartbeat) }
       console.log('Activating Hulala and registering the command...')
       const active = await install.activate(candidate)
+      // The release owns its agent document: publish it with the version it
+      // names, before anything can read it, and never fail the install over it.
+      await publishSkill(installedDirectory(root, active.current))
       // Another terminal may still be running the version that started this
       // update, so that directory stays until a later update can remove it.
       const running = process.env.HULALA_PACKAGE_ROOT
