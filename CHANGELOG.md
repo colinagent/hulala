@@ -13,6 +13,8 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-02
+
 ### Changed
 
 - `Esc` is the interrupt key and nothing else. On an idle composer it no longer
