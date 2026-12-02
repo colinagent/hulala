@@ -13,6 +13,31 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+### Changed
+
+- An approval or a question is answered in the composer's dock instead of in a
+  dialog over the middle of the frame. A pending card is the surface the next
+  keystroke goes to, and the composer is where that answer belongs: the card
+  stands in its slot, the conversation above keeps the rows the dialog used to
+  cover, and the dock grows by exactly the card's own height. A frame with no
+  composer on screen — Neovim-only mode, or the side-columns layout that puts the
+  conversation away — still gets a floating card, because a blocking question
+  with nothing to press would hang the turn.
+
+### Fixed
+
+- A question's options are read in full. Each option row was clipped at the
+  panel's border before the panel ever wrapped it, so
+  `只收窄到 127.0.0.1（推荐） — 停掉 tailnet 直接暴露，DSH 的 /tra…` was all a card
+  showed of the reason to pick that answer over the next one. Options now wrap
+  under their own label, and a card taller than the window scrolls with the
+  keyboard instead of cutting the row the cursor is on.
+- A question longer than the card is read from its opening, not its tail. The
+  first rows — the ask — stay pinned with a `…` where the rest was cut, the
+  answers keep two fifths of the card, and the list follows the keyboard. A
+  2000-character question therefore leaves every option reachable and readable,
+  which is the part the card is answered with.
+
 ## [0.4.0] - 2026-11-30
 
 ### Changed

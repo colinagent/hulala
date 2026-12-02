@@ -1,11 +1,13 @@
 /**
- * The dock slot that holds either the composer or a selector.
+ * The dock slot that holds the composer, a selector, or a pending card.
  *
  * pi replaces its editor with the model/login pickers instead of floating a
  * dialog over the conversation (`editorContainer` in `interactive-mode`). The
- * same swap happens here: the layout always contains this slot, and `/model`
- * and `/login` put their panel in it so the selectors frame themselves with
- * full-width rules above the status bar, exactly where the composer was.
+ * same swap happens here: the layout always contains this slot, and `/model`,
+ * `/login` and an approval or question waiting to be answered put their panel in
+ * it so it frames itself with its own rules where the composer was. The card
+ * above all else gains from it: the conversation keeps the rows a floating
+ * dialog would have covered.
  *
  * @module hulala-cli/tui/view/composerSlot
  */

@@ -10,7 +10,7 @@ const strip = (lines: readonly string[]): string[] => lines.map(line => line
 /** Answers a card produced, with a dismissal recorded as `undefined`. */
 function overlay(
   question: TerminalQuestion,
-  options: { parkable?: boolean; deadline?: number; continued?: boolean } = {},
+  options: { parkable?: boolean; deadline?: number; continued?: boolean; rows?: () => number } = {},
 ): { view: QuestionOverlay; answers: Array<QuestionAnswer | undefined>; results: QuestionResult[] } {
   const answers: Array<QuestionAnswer | undefined> = []
   const results: QuestionResult[] = []
@@ -182,4 +182,80 @@ test('the draft is clamped to the panel width while the rows still move', () => 
   for (let index = 0; index < 40; index += 1) view.handleInput('x')
   const lines = view.render(72)
   for (const line of lines) expect(visibleWidth(line) <= 72).toBe(true)
+})
+
+/** The card a `9091 怎么处理` question produced: a description per option. */
+const described: TerminalQuestion = {
+  id: 'port',
+  header: '9091 怎么处理',
+  question: '[9091 怎么处理] 既然 9091 是 DSH 面板的后端，你想怎么处理？',
+  options: [
+    { label: '只收窄到 127.0.0.1（推荐）', description: '停掉 tailnet 直接暴露，DSH 的 /transport 就没有了外部入口' },
+    { label: '保持 0.0.0.0:9091 现状', description: '现在就能用浏览器直连看板，但 tailnet 之外也能访问' },
+    { label: '照样 stop + disable', description: '按你说的杀掉；我确认 DSH 面板会 502，且眼下的远程访问会断' },
+  ],
+}
+
+test('an option long enough to wrap is read in full instead of ending in an ellipsis', () => {
+  const { view } = overlay(described)
+  const frame = text(view)
+  expect(frame).toContain('只收窄到 127.0.0.1（推荐）')
+  expect(frame).toContain('/transport 就没有了外部入口')
+  expect(frame).toContain('外也能访问')
+  // Nothing was dropped: a clipped option is an option whose reason is gone.
+  expect(frame).not.toContain('…')
+  // The continuation sits under the label, not under the marker.
+  const lines = strip(view.render(72))
+  const start = lines.findIndex(line => line.includes('只收窄到'))
+  expect(lines[start + 1]).toMatch(/^│ {3}\S/u)
+})
+
+test('a card taller than the window scrolls with the keyboard instead of hiding it', () => {
+  const { view } = overlay(described, { rows: () => 12 })
+  const frame = text(view)
+  expect(frame.split('\n').length).toBeLessThanOrEqual(12)
+  expect(frame).toContain('Enter confirms · Esc cancels')
+  // The rows under the cut are reachable: the window follows the cursor onto the
+  // typed-answer row and says that something above it was dropped.
+  toCustom(view, described.options!.length)
+  const scrolled = text(view)
+  expect(scrolled).toContain('› Other (type your answer)')
+  expect(scrolled).toContain('…')
+  expect(scrolled).toContain('Esc cancels')
+  for (const line of strip(view.render(72))) expect(visibleWidth(line) <= 72).toBe(true)
+})
+
+test('a question longer than the window keeps its opening and the answer being chosen', () => {
+  // A 2000-character question cannot fit, and the two halves of the card want
+  // opposite ends of it: the reader needs the ask from its first sentence, the
+  // keyboard needs the option under the cursor. The head is pinned; the list
+  // scrolls under it; both cuts are marked.
+  const endless = { ...described, question: `${'既然 9091 是 DSH 面板的后端，而且现在同时有 tailnet 和公网两个入口。'.repeat(20)}结尾的暗号。` }
+  const { view } = overlay(endless, { rows: () => 24 })
+  const frame = text(view)
+  expect(frame.split('\n').length).toBeLessThanOrEqual(24)
+  expect(frame).toContain('既然 9091 是 DSH 面板的后端')
+  expect(frame).not.toContain('结尾的暗号')
+  expect(frame).toContain('› 只收窄到 127.0.0.1（推荐）')
+  expect(frame).toContain('…')
+  // Every option stays reachable, and the question's opening does not move.
+  const expectEach = [described.options![1]!.label, described.options![2]!.label, 'Other (type your answer)']
+  for (const label of expectEach) {
+    view.handleInput('\u000e') // Ctrl-N: one row down
+    expect(text(view)).toContain(label)
+    expect(text(view)).toContain('既然 9091 是 DSH 面板的后端')
+  }
+})
+
+test('a window that shrinks while the card waits shrinks the card with it', () => {
+  // The card's height is the dock's, so the row count is read per frame: a card
+  // that kept the height it was built with would push its own keys off screen.
+  let rows = 40
+  const { view } = overlay(described, { rows: () => rows })
+  expect(view.render(72).length).toBeGreaterThan(12)
+  rows = 12
+  const shrunk = view.render(72)
+  expect(shrunk.length).toBeLessThanOrEqual(12)
+  expect(shrunk.at(-1)).toMatch(/└/u)
+  expect(strip(shrunk).join('\n')).toContain('Esc cancels')
 })

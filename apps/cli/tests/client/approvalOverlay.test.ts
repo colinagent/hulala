@@ -9,7 +9,7 @@ const strip = (lines: readonly string[]): string[] => lines.map(line => line
 /** The Host's reason, as DSH writes it when a tool asks to leave the sandbox. */
 const reason = 'escalate sandbox to danger-full-access: 部署需要写 /app/trader、/app/gateway 和 /etc/nginx 下面的文件'
 
-function overlay(options: { reason?: string; rows?: number } = {}, decisions: ApprovalDecision[] = []): ApprovalOverlay {
+function overlay(options: { reason?: string; rows?: () => number } = {}, decisions: ApprovalDecision[] = []): ApprovalOverlay {
   return new ApprovalOverlay({
     toolName: 'bash',
     ...(options.reason === undefined ? {} : { reason: options.reason }),
@@ -39,7 +39,7 @@ test('a narrow window keeps the reason and every key', () => {
 })
 
 test('a reason too long for the terminal stops at its height and says so', () => {
-  const frame = text(overlay({ reason: `${reason}。${reason}`, rows: 8 }), 72)
+  const frame = text(overlay({ reason: `${reason}。${reason}`, rows: () => 8 }), 72)
   const lines = frame.split('\n')
   expect(lines.length).toBeLessThanOrEqual(8)
   expect(frame).toContain('…')

@@ -32,11 +32,14 @@ export interface ApprovalOverlayOptions {
   reason?: string
   color: boolean
   /**
-   * Terminal rows, when the caller knows them. The reason is a sentence the
-   * model wrote, so the panel needs a ceiling it would not need for its own
-   * labels; without one a long reason pushes the keys off screen.
+   * Terminal rows, read when the panel renders.
+   *
+   * A getter rather than a count: the card stands in the composer's dock, so its
+   * own height is part of the frame's layout, and a window that was resized while
+   * the card waited would otherwise clip the keys off a panel that still believed
+   * it had the old height.
    */
-  rows?: number
+  rows?: () => number
   onDecide(decision: ApprovalDecision): void
 }
 
@@ -65,7 +68,7 @@ export class ApprovalOverlay implements Component {
     // The terminal's rows are not all the body's to spend: the two borders and
     // the footer are the panel's own, and a row above and below keep it off the
     // frame's edges. What is left is the reason's budget.
-    const rows = this.options.rows
+    const rows = this.options.rows?.()
     return panel(panelWidth, t('approval.title'), body, footer, rows === undefined
       ? {}
       : { maxBodyRows: Math.max(3, rows - 5) })

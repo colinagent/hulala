@@ -1,12 +1,13 @@
 /**
  * The composer: the one line the user types into, and the dock slot that lets a
- * picker take its place.
+ * picker or a pending card take its place.
  *
  * Two things live here because they are the same surface. The `PromptEditor`
  * owns the draft, history and submit gestures; the `ComposerSlot` swaps the
- * whole input block for a selector without the dock ever losing its row — which
- * is why a picker is not an overlay: it keeps the layout stable and returns the
- * composer in the same tick it closes.
+ * whole input block for a panel without the dock ever losing its row — which is
+ * why a picker and an approval or question waiting to be answered are not
+ * overlays: they keep the layout stable and return the composer in the same tick
+ * they close.
  *
  * The theme is here too. Both the composer and the transcript read it, but the
  * editor's colour set is what the composer is built from, so it is resolved once
@@ -29,22 +30,47 @@ declare module '@deepseek-ai/cordis' {
 
 /** What the rest of the client may do with the composer. */
 export interface TuiComposer {
-  /** The component that occupies `dock.input`. */
+  /** The component that occupies `dock.input`, and the panel it can lend it to. */
   readonly slot: ComposerSlot
   /** The editor inside it; focus target and draft owner. */
   readonly editor: PromptEditor
   /** Resolved colour set, shared with the transcript. */
   readonly theme: ThemeSet
   /**
-   * Run one selector in the composer's place.
+   * Run one panel in the composer's place.
+   *
+   * Two callers use it: a selector the user asked for (`/model`, `/login`,
+   * `/permission`), and a pending card the agent is waiting to have answered (an
+   * approval, a question). Both are the same gesture from the frame's side — the
+   * composer steps aside, the keyboard goes to what replaced it, and the dock
+   * grows by that panel's own height instead of a dialog covering the transcript.
    *
    * The panel takes focus and keeps the app's global keys (interrupt, double
    * `Esc`, pane chords) out of the way until it resolves; the composer comes
    * back in the same tick, so the dock never loses its slot.
-   * @param build - receives the resolver the selector calls when it is done.
-   * @returns the selector's result.
+   * @param build - receives the resolver the panel calls when it is done.
+   * @param options - where the keyboard goes back to, when not the composer.
+   * @returns the panel's result.
    */
-  panel<T>(build: (done: (value: T) => void) => Component): Promise<T>
+  panel<T>(
+    build: (done: (value: T) => void) => Component,
+    options?: DockPanelOptions,
+  ): Promise<T>
+}
+
+/** How a panel borrowing the dock ends. */
+export interface DockPanelOptions {
+  /**
+   * Take the keyboard back when the panel closes.
+   *
+   * A command ends in the composer — that is where the user typed it and where
+   * the next one goes. A pending card is not a command: it arrived while the
+   * user was somewhere else, and answering it must not move the caret out of a
+   * column or put the composer in front of the Session rail. The owner of the
+   * dock restores that surface itself, through the focus service, because it is
+   * the one that knows which panel had the keyboard before the card arrived.
+   */
+  readonly restore?: () => void
 }
 
 /** Colour flag for the terminal this client attached to. */
@@ -75,7 +101,10 @@ export function apply(ctx: Context, config: ComposerPluginConfig): void {
 
   layout.register('dock.input', { id: 'composer', component: slot })
 
-  const panel = <T>(build: (done: (value: T) => void) => Component): Promise<T> => {
+  const panel = <T>(
+    build: (done: (value: T) => void) => Component,
+    options: DockPanelOptions = {},
+  ): Promise<T> => {
     return new Promise<T>(resolve => {
       let settled = false
       const finish = (value: T): void => {
@@ -84,14 +113,20 @@ export function apply(ctx: Context, config: ComposerPluginConfig): void {
         release()
         slot.restore()
         setPaging(true)
-        focusOn(editor)
+        // The panel is gone from the frame, so the keyboard has to leave it:
+        // back to the surface that lent the slot, or to the composer.
+        const restore = options.restore
+        if (restore !== undefined) restore()
+        // A restore that declines — a column that closed, a rail that no longer
+        // fits — would leave the keys on a component the frame does not draw.
+        if (restore === undefined || screen.getFocusedComponent() === built) focusOn(editor)
         render.reconcile('slot')
         resolve(value)
       }
       const built = build(finish)
       const release = overlays.hold()
       slot.show(built)
-      // The selector pages its own list, so the transcript must not claim
+      // The panel pages its own content, so the transcript must not claim
       // PageUp/PageDown while it is up.
       setPaging(false)
       focusOn(built)

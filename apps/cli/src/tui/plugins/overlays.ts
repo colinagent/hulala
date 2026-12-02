@@ -7,13 +7,16 @@
  * owner — the editor's own dialogs once leaked a count and the composer looked
  * dead, which is the failure this plugin exists to make impossible.
  *
- * Two kinds of surface share the count but not the mechanism:
+ * Three ways a surface takes the keyboard away from the composer:
  *
- * - `modal()` — a pi-tui overlay above the frame, used for approvals, questions
- *   and the Session pickers.
- * - `hold()` — a panel that occupies the composer's own slot (the model and
- *   provider selectors). It only reserves the count; drawing it is the
- *   composer plugin's business.
+ * - `present()` — a pending card (an approval or a question). It stands in the
+ *   composer's dock when the window has one on screen, and floats above the
+ *   frame (`modal()`) when it does not.
+ * - `modal()` — a pi-tui overlay above the frame, used for the editor's own
+ *   dialogs and for a card on a frame with no dock.
+ * - `hold()` — a panel that occupies the composer's own slot: a selector the
+ *   user ran (`/model`, `/login`), or a pending card `present()` stood in it.
+ *   It only reserves the count; drawing it is the composer plugin's business.
  *
  * @module hulala-cli/tui/plugins/overlays
  */
@@ -163,19 +166,67 @@ export function apply(ctx: Context, config: OverlaysPluginConfig): void {
     })
   }
 
+  /**
+   * Draw a pending card where the user is already looking.
+   *
+   * An approval and a question are both something the user has to answer before
+   * the turn can go on, and the composer is the surface that answer belongs to:
+   * drawn in its place the card keeps the conversation above it readable, and the
+   * dock grows by exactly the card's own height instead of burying the transcript
+   * under a dialog in the middle of the frame.
+   *
+   * A frame with no composer on screen has no dock to stand in — `Ctrl-F`'s
+   * side-columns layout and Neovim-only mode put the conversation away — so the
+   * card floats above that frame instead. A blocking question with no visible
+   * card would hang the turn with nothing to press.
+   *
+   * The same applies to a dock a selector is already using: taking the slot from
+   * `/model`, `/login` or `/permission` would drop the picker for good, and its
+   * own settlement — the keyboard hold it owns — would never run.
+   * @param build - receives the resolver the card calls when it is done.
+   * @returns the card's result.
+   */
+  const present = <T>(build: (done: (value: T) => void) => Component): Promise<T> => {
+    // Read lazily: the composer injects this plugin, so asking for it during
+    // apply() would close the cycle the injection graph already refuses.
+    const composer = ctx.get('hulalaComposer')
+    if (
+      composer === undefined
+      || composer.slot.replaced
+      || ctx.get('hulalaLayout')?.conversationShown !== true
+    ) {
+      return modal(build, { anchor: 'bottom-center', width: 72 })
+    }
+    // The answer is typed into the dock, so the dock owns the keyboard while the
+    // card is up. A column holding it must let go first: the frame draws the
+    // dock faint whenever a panel other than the composer has the keys, and a
+    // faint card is a card that reads as already dismissed.
+    const focus = ctx.get('hulalaFocus')
+    const was = focus?.panel ?? 'composer'
+    const kind = ctx.get('hulalaPanes')?.visible
+    if (was !== 'composer') focus?.composer()
+    config.debug('dock open')
+    return composer.panel(build, was === 'rail'
+      ? { restore: () => { focus?.rail() } }
+      : was === 'pane' && kind !== undefined
+        ? { restore: () => { focus?.pane(kind) } }
+        : {})
+  }
+
   const showApproval = (request: TerminalApproval): Promise<ApprovalDecision> => {
     const signal = request.signal
-    return modal<ApprovalDecision>(done => {
+    return present<ApprovalDecision>(done => {
       if (signal !== undefined) signal.addEventListener('abort', () => done('cancelled'), { once: true })
       return new ApprovalOverlay({
         toolName: request.toolName,
         ...(request.reason === undefined ? {} : { reason: request.reason }),
         color: config.color,
-        // Read when the request arrives, so a window resized since is respected.
-        rows: terminal.rows,
+        // A getter, read at render time: the card's height is the dock's, so a
+        // window resized while it waits has to change its ceiling too.
+        rows: () => terminal.rows,
         onDecide: done,
       })
-    }, { anchor: 'bottom-center', width: 72 })
+    })
   }
 
   const showQuestion = (
@@ -183,7 +234,7 @@ export function apply(ctx: Context, config: OverlaysPluginConfig): void {
     options: QuestionPresentationOptions = {},
   ): Promise<QuestionResult> => {
     const signal = options.signal
-    return modal<QuestionResult>(done => {
+    return present<QuestionResult>(done => {
       /** One settle path: every way out has to stop the timer and the clock. */
       let timer: ReturnType<typeof setTimeout> | undefined
       let ticker: ReturnType<typeof setInterval> | undefined
@@ -207,12 +258,14 @@ export function apply(ctx: Context, config: OverlaysPluginConfig): void {
       return new QuestionOverlay({
         question,
         color: config.color,
+        // Read per frame, so a resize while the card is up is respected.
+        rows: () => terminal.rows,
         ...(options.deadline === undefined ? {} : { deadline: options.deadline }),
         ...(options.parkable === undefined ? {} : { parkable: options.parkable }),
         ...(options.continued === undefined ? {} : { continued: options.continued }),
         onResult: finish,
       })
-    }, { anchor: 'center', width: 72 })
+    })
   }
 
   ctx.effect(() => () => {
