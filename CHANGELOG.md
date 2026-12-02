@@ -13,6 +13,15 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+### Fixed
+
+- A change card wraps a long line instead of ending it in a cut mark. A `write`,
+  `edit` or `apply_patch` row folded every row to one terminal line, so the part
+  of a signature or URL past the column edge existed only after opening the
+  card. The change now wraps at the column like every other body, and the
+  sixteen-line fold counts those drawn lines, so one unbroken line (a minified
+  file) cannot fill the card.
+
 ## [0.4.1] - 2026-12-02
 
 ### Changed

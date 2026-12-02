@@ -53,7 +53,7 @@ const OUTPUT_LINES = 20
 const TEXT_PREVIEW_LINES = 6
 /** Output lines a folded shell row keeps from the end of what it printed. */
 const SHELL_PREVIEW_LINES = 5
-/** Body rows a folded change shows, split between its head and its tail. */
+/** Lines a folded change draws, split between its head and its tail. */
 const DIFF_PREVIEW_LINES = 16
 /** Indent of every wrapped continuation and body line. */
 const INDENT = '  '
@@ -361,7 +361,13 @@ export class ToolRowView implements Component {
   /**
    * The change, with each row keeping its marker.
    *
-   * A folded change keeps its head *and* its tail — eight rows each, the split
+   * A change's lines wrap at the column like every other body: a long line is
+   * read to its end instead of disappearing behind a mark that costs a click to
+   * look past. The folded window is therefore counted in the lines it draws, not
+   * in the rows it was given — one unbroken line (a minified file) cannot fill
+   * the card.
+   *
+   * A folded change keeps its head *and* its tail — eight lines each, the split
    * the web client's `DiffBlock` uses — with the hidden count between them. A
    * head-only window cut the lines below the change, so a one-line edit showed
    * its three context lines and then, before the added line's own context, a
@@ -380,19 +386,17 @@ export class ToolRowView implements Component {
         case 'context': return `  ${s.cardMuted(row.text)}`
       }
     }
-    const fit = (text: string): string[] => expanded
-      ? wrapTextWithAnsi(text, inner)
-      : [truncateToWidth(text, inner, '…')]
-
-    const rows = diff.rows
-    const folded = !expanded && rows.length > DIFF_PREVIEW_LINES
-    if (!folded) return rows.flatMap(row => fit(paint(row)).map(line => `${INDENT}${INDENT}${line}`))
-
+    const drawn = diff.rows.flatMap(row => wrapTextWithAnsi(paint(row), inner))
+    const folded = !expanded && drawn.length > DIFF_PREVIEW_LINES
     const headLines = Math.ceil(DIFF_PREVIEW_LINES / 2)
     const tailLines = DIFF_PREVIEW_LINES - headLines
-    const lines = rows.slice(0, headLines).flatMap(row => fit(paint(row)))
-    lines.push(s.cardMuted(t('tool.moreLines', { n: rows.length - DIFF_PREVIEW_LINES })))
-    lines.push(...rows.slice(rows.length - tailLines).flatMap(row => fit(paint(row))))
+    const lines = folded
+      ? [
+          ...drawn.slice(0, headLines),
+          s.cardMuted(t('tool.moreLines', { n: drawn.length - DIFF_PREVIEW_LINES })),
+          ...drawn.slice(drawn.length - tailLines),
+        ]
+      : drawn
     return lines.map(line => `${INDENT}${INDENT}${line}`)
   }
 

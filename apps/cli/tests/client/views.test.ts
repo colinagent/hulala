@@ -457,6 +457,66 @@ test('a long change folds to its head and tail with the rest counted', () => {
   expect(opened.at(-2)).toBe('    + line 20')
 })
 
+test('a change wraps a long line instead of cutting it at the card edge', () => {
+  // pi draws a changed line to its end. Folding every row to one terminal line
+  // put a `…` where the rest of the change was, so the one line the reader came
+  // for — a signature, a URL — was the one they had to open the card to read.
+  const transcript = new Transcript(false, () => ({ cwd: '/tmp' }))
+  const path = '/tmp/long.py'
+  const long = 'def http_post_json(url: str, payload: dict, timeout: int = 20) -> dict | list:'
+  transcript.setItems([
+    {
+      kind: 'tool',
+      name: 'edit',
+      args: JSON.stringify({ file_path: path }),
+      result: 'Edited long.py',
+      status: 'ok',
+      meta: { operation: 'update', diffs: [{ path, oldText: 'x\n', newText: `${long}\nx\n` }] },
+      time: 0,
+    },
+  ])
+  const rendered = transcript.render(50)
+  expect(bare(rendered)).toEqual([
+    '  ✎  Edit · long.py  +1 -0',
+    '',
+    '    long.py',
+    '    + def http_post_json(url: str, payload: dict,',
+    '    timeout: int = 20) -> dict | list:',
+    '      x',
+    '',
+  ])
+  // Wrapping is not permission to paint past the column: the card still ends at
+  // the terminal's edge, and nothing is replaced by a cut mark.
+  expect(rendered.every(line => visibleWidth(line) <= 50)).toBe(true)
+  expect(bare(rendered).join('\n')).not.toContain('…')
+})
+
+test('a folded change counts the lines it wraps, not the rows it was given', () => {
+  const transcript = new Transcript(false, () => ({ cwd: '/tmp' }))
+  const path = '/tmp/big.ts'
+  const content = Array.from(
+    { length: 20 },
+    (_, index) => index === 2 ? `line 3 ${'w'.repeat(60)}` : `line ${index + 1}`,
+  ).join('\n')
+  transcript.setItems([
+    {
+      kind: 'tool',
+      name: 'write',
+      args: JSON.stringify({ file_path: path, content }),
+      result: 'Wrote big.ts',
+      status: 'ok',
+      meta: { operation: 'create', diffs: [{ path, oldText: null, newText: content }] },
+      time: 0,
+    },
+  ])
+  const folded = bare(transcript.render(50))
+  // 21 rows, and `line 3` wraps to three visual lines: eight at the head, the
+  // count of the twenty-three lines the change draws, then the eight at the tail.
+  expect(folded[9]).toBe('    + line 5')
+  expect(folded[10]).toBe('    … +7 lines')
+  expect(folded[11]).toBe('    + line 13')
+})
+
 test('a change keeps the context on both sides of the line it changed', () => {
   // The hunk DSH records carries three lines of context on each side. The card
   // used to keep only its first five rows, so a one-line edit showed the context

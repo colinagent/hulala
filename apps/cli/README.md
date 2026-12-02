@@ -210,11 +210,12 @@ with nothing to preview is the title alone. In detail:
   image it cannot decode, leaves the reference line;
 - a `write`, `edit` or `apply_patch` row draws the **change itself**: one path
   header per file, `-`/`+` lines with three lines of context, `⋯` between hunks,
-  and a `+N -M` count in the title. A change of up to sixteen rows is shown
-  whole; a longer one keeps its first eight and last eight rows with the hidden
-  count between them, so a change near either end keeps the context on both
-  sides. The file's own hunks come from the tool result, so what you see is what
-  landed on disk;
+  and a `+N -M` count in the title. A changed line wraps at the column rather
+  than ending in a cut mark, so a long signature is read where it sits; the fold
+  counts those drawn lines: up to sixteen are shown whole, a longer change keeps
+  its first eight and last eight lines with the hidden count between them, so a
+  change near either end keeps the context on both sides. The file's own hunks
+  come from the tool result, so what you see is what landed on disk;
 - a thought shows `✳ Think` and the **last** five lines it has reached, with a
   count of the rest. A short thought shows every line, and the block does not
   grow or move when the thought settles.
