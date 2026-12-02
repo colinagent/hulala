@@ -177,10 +177,21 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
     repaint()
   }
 
+  /**
+   * Ask the Host to abort the running turn.
+   *
+   * The queue comes back first, the way pi's `restoreQueuedMessagesToEditor({
+   * abort: true })` does: the Host keeps the inbox on a cancel, so a stop would
+   * otherwise leave the queued messages where the reader cannot reach them.
+   * Restoring before the stop is also what keeps the race harmless — an
+   * occurrence the turn claimed in between is skipped, and its text is already in
+   * the transcript.
+   */
   const cancel = async (): Promise<void> => {
     if (session.id === undefined || cancelRequested) return
     cancelRequested = true
     try {
+      await restoreQueue({ quiet: true })
       await backend.cancel(session.id)
       reducer.addNotice(t('notice.cancelRequested'))
       repaint()
@@ -673,38 +684,50 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
   }
 
   /**
-   * Move every pending occurrence back into the composer.
+   * Move the queued occurrences back into the composer.
    *
-   * pi's `app.message.dequeue` gesture, over a durable Host queue instead of an
-   * in-process one: each row is removed from the inbox and its text is restored,
-   * steering first and follow-ups after, so nothing the running turn will claim
-   * is left behind. Rows carrying attachments the terminal cannot hold stay
-   * queued and say so, because dropping them would silently lose another
-   * client's work.
+   * pi's `app.message.dequeue` gesture: each row leaves the queue and its text
+   * comes back to the line it was typed on, `next-step` (steering) first and
+   * `next-turn` after, so nothing the running turn will claim is left behind.
+   * Rows carrying attachments the terminal cannot hold stay queued and say so,
+   * because dropping them would lose the work.
+   *
+   * This is the client's own move on its own queue, and it is why a stop reads
+   * like pi's: `session.cancel` keeps the inbox (`keepInbox`), so without it the
+   * stopped turn's queued text would sit somewhere the reader cannot reach.
+   * @param options - `quiet` drops the empty-queue notice: an interrupt calls
+   *   this on the way to the Host and has nothing to report when there is no
+   *   queue.
+   * @returns how many rows came back into the composer.
    */
-  const dequeue = async (): Promise<void> => {
-    if (session.id === undefined) return
+  const restoreQueue = async (options: { quiet?: boolean } = {}): Promise<number> => {
+    if (session.id === undefined) return 0
     const items = [...reducer.pending.steering, ...reducer.pending.followUp]
     if (items.length === 0) {
-      reducer.addNotice(t('notice.noQueued'))
-      repaint()
-      return
-    }
-    const restored: string[] = []
-    let held = 0
-    for (const item of items) {
-      if (item.text === undefined) {
-        held += 1
-        continue
+      if (options.quiet !== true) {
+        reducer.addNotice(t('notice.noQueued'))
+        repaint()
       }
+      return 0
+    }
+    const opened = session.id
+    // One round trip for the whole queue: a stop waits on this before it can ask
+    // the Host to abort, and the rows are independent of one another.
+    const removed = await Promise.all(items.map(async (item) => {
+      if (item.text === undefined) return undefined
       try {
-        await backend.removeQueued(session.id, item.id)
-        restored.push(item.text)
+        await backend.removeQueued(opened, item.id)
+        return item.text
       } catch {
         // The turn claimed the occurrence between the projection and this call;
         // its text is already on its way to the transcript.
+        return undefined
       }
-    }
+    }))
+    const restored = removed.filter((text): text is string => text !== undefined)
+    // Only a row the terminal cannot hold counts as kept: a row the turn claimed
+    // is already in the transcript, and saying it was kept would be a lie.
+    const held = items.filter(item => item.text === undefined).length
     const queued = restored.join('\n\n')
     const current = editor.getText()
     editor.setText([queued, current].filter(part => part.trim() !== '').join('\n\n'))
@@ -715,6 +738,11 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
       reducer.addNotice(t('notice.kept', { count: held }), 'warn')
     }
     repaint()
+    return restored.length
+  }
+
+  const dequeue = async (): Promise<void> => {
+    await restoreQueue()
   }
 
   // A turn ending clears the outstanding cancel, wherever the end came from.

@@ -65,7 +65,7 @@ export const en: MessageTable = {
   'host.export': 'Download this Session log as a ZIP archive',
 
   'keymap.action.quit': 'quit: the window closes, the Host keeps running',
-  'keymap.action.interrupt': 'cancel the running turn; when idle, move into the rail',
+  'keymap.action.interrupt': 'cancel the running turn; twice on an idle composer, pick a Session',
   'keymap.action.cancel': 'clear the draft, then cancel the turn; twice quits',
   'keymap.action.thinking': 'cycle the thinking level',
   'keymap.action.dequeue': 'take queued messages back into the composer',
@@ -110,12 +110,12 @@ export const en: MessageTable = {
   'help.key.submit': 'Enter submits (steers a running turn) · Alt-Enter queues · Alt-Up recalls queued messages · Ctrl-J newline',
   'help.key.move': '↑/↓ or Ctrl-N/P move (history/lists) · Tab completes',
   'help.key.thinking': ({ thinking }) => `${thinking} cycles the thinking level · /thinking picks one for this Session and new Sessions`,
-  'help.key.escape': ({ interrupt }) => `${interrupt} cancels the running turn · when idle, enters the Session rail (keeps the draft)`,
+  'help.key.escape': ({ interrupt }) => `${interrupt} cancels the running turn · twice on an idle empty composer picks a Session`,
   'help.key.exit': ({ cancel, quit, redraw, expand }) => `${cancel} cancel/exit · ${quit} quit · ${redraw} redraw · ${expand} expand/collapse tool output`,
   'help.key.columns': ({ rail, chat, terminal, editor, editorOnly, dividerLeft, dividerRight }) => `${rail} Session rail · ${chat} conversation · ${terminal} terminal column · ${editor} Neovim column: each takes that panel's keyboard, and pressing it again puts the panel away (the last panel on screen stays) · ${editorOnly} Neovim only, needs the Kitty keyboard protocol (/nvim always works) · ${dividerLeft} / ${dividerRight} move the divider beside the focused column`,
   'help.key.sessions': ({ previous, next }) => `${previous} / ${next} previous / next Session from anywhere · /sessions searches the list`,
   'help.key.commands': ({ commands }) => `${commands} opens the command palette from anywhere: what each command does, and its shortcut`,
-  'help.key.rail': 'Rail: ↑↓/j k/Ctrl-N P move · Enter switch · n new · / search · ←/→ expand all · r refresh · Esc back to composer',
+  'help.key.rail': 'Rail: ↑↓/j k/Ctrl-N P move · Enter switch · n new · / search · ←/→ expand all · r refresh · Ctrl-F back to the composer',
   'help.key.more': 'The rail lists at most 30 first: Enter on the More row reveals the rest (Less folds it back)',
   'help.key.mouse': 'Click the ▸ at the start of a row to expand/collapse it',
 

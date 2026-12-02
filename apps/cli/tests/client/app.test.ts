@@ -531,8 +531,8 @@ test('a Session switch drops the pictures the last Session drew', async () => {
   }
   picture(3)
   await waitFor(() => fake.readImages.length === 1, 'first read')
-  // Escape hands the keyboard to the rail; Ctrl-N picks the older Session.
-  tty.input.write('\u001b')
+  // Ctrl-D hands the keyboard to the rail; Ctrl-N picks the older Session.
+  tty.input.write(CTRL_D)
   await new Promise(resolve => setTimeout(resolve, 120))
   tty.input.write('\u000e')
   await new Promise(resolve => setTimeout(resolve, 80))
@@ -739,7 +739,7 @@ test('Ctrl-H deletes in the rail filter as well, in both encodings', async () =>
   const fake = fakeBackend()
   const tty = startTty(fake)
   await waitFor(() => plain(tty.painted()).includes('history answer'), 'transcript')
-  tty.input.write('\u001b') // idle empty composer: the rail takes the keyboard
+  tty.input.write(CTRL_D) // the rail takes the keyboard
   await new Promise(resolve => setTimeout(resolve, 80))
   tty.input.write('/') // the filter box is nested inside the rail
   await new Promise(resolve => setTimeout(resolve, 80))
@@ -756,7 +756,7 @@ test('Ctrl-H deletes in the rail filter as well, in both encodings', async () =>
   expect(plain(tty.painted().slice(mark))).not.toContain('abcz')
   tty.input.write('\u001b') // clear the query
   await new Promise(resolve => setTimeout(resolve, 80))
-  tty.input.write('\u001b') // and leave the rail for the composer
+  tty.input.write(CTRL_F) // and leave the rail for the composer
   await new Promise(resolve => setTimeout(resolve, 80))
   tty.input.write('/quit\r')
   await expect(tty.run).resolves.toBe(0)
@@ -837,7 +837,7 @@ test('Ctrl-F leaves the rail while the filter box has the keyboard', async () =>
   const fake = fakeBackend()
   const tty = startTty(fake)
   await waitFor(() => plain(tty.painted()).includes('history answer'), 'transcript')
-  tty.input.write('\u001b') // idle empty composer: the rail takes the keyboard
+  tty.input.write(CTRL_D) // the rail takes the keyboard
   await new Promise(resolve => setTimeout(resolve, 80))
   tty.input.write('/') // the filter box is nested inside the rail
   await new Promise(resolve => setTimeout(resolve, 80))
@@ -924,7 +924,7 @@ test('TTY mode lets an open completion menu close on Escape before it cancels', 
   await expect(run).resolves.toBe(0)
 })
 
-test('TTY mode moves Escape onto the rail, and the picker returns once the rail is put away', async () => {
+test('TTY mode keeps Escape on the composer, and a double press opens the picker', async () => {
   const fake = fakeBackend()
   const input = Object.assign(new PassThrough(), { isTTY: true, setRawMode: (_mode: boolean): void => undefined, setEncoding: (): void => undefined })
   const output = Object.assign(new PassThrough(), { isTTY: true, columns: 100 })
@@ -934,23 +934,19 @@ test('TTY mode moves Escape onto the rail, and the picker returns once the rail 
   const run = runTerminalClient({ backend: fake.backend, cwd: '/launch', input, output, resume: 'session-1234', escapeTimeoutMs: 20 })
   await waitFor(() => text.includes('history answer'), 'transcript')
   const listedBefore = fake.listSessionsCalls()
-  // On an idle empty composer Escape is the leftward move into the rail.
+  // One press on an idle empty composer is only remembered: no panel, no picker.
   input.write('\u001b')
   await new Promise(resolve => setTimeout(resolve, 120))
   expect(fake.listSessionsCalls()).toBe(listedBefore)
   expect(fake.cancels).toEqual([])
-  // The keyboard is on the rail: `n` creates a Session in the open directory.
+  // The keyboard never left the composer, so `n` is a character here and not the
+  // rail's own new-Session key.
   input.write('n')
-  await waitFor(() => fake.created.length === 1, 'new Session')
-  // The new Session lands in the open Session's directory, not the launch one.
-  expect(fake.workspaces).toEqual(['/workspace'])
-  // Opening a Session hands the keyboard back to the composer, so the rail needs
-  // its key twice: the first takes the keyboard there, the second puts it away.
-  // With the rail gone the double-Esc picker is the fallback.
-  input.write(CTRL_D)
-  await new Promise(resolve => setTimeout(resolve, 80))
-  input.write(CTRL_D)
-  await new Promise(resolve => setTimeout(resolve, 80))
+  await new Promise(resolve => setTimeout(resolve, 60))
+  expect(fake.created).toEqual([])
+  input.write('\u0015') // Ctrl-U clears the draft the press left behind
+  // Past the window, so the next press starts the gesture over.
+  await new Promise(resolve => setTimeout(resolve, 600))
   input.write('\u001b')
   await new Promise(resolve => setTimeout(resolve, 40))
   input.write('\u001b')
@@ -962,7 +958,27 @@ test('TTY mode moves Escape onto the rail, and the picker returns once the rail 
   await expect(run).resolves.toBe(0)
 })
 
-test('Esc then Ctrl-N and Enter switches to the next Session in the rail', async () => {
+test('a Session created from the rail lands in the open Session’s directory', async () => {
+  const fake = fakeBackend()
+  const input = Object.assign(new PassThrough(), { isTTY: true, setRawMode: (_mode: boolean): void => undefined, setEncoding: (): void => undefined })
+  const output = Object.assign(new PassThrough(), { isTTY: true, columns: 100 })
+  let text = ''
+  output.on('data', (chunk: Buffer | string) => { text += String(chunk) })
+  cleanups.push(() => { input.destroy(); output.destroy() })
+  // The window was launched from somewhere other than the Session it opened.
+  const run = runTerminalClient({ backend: fake.backend, cwd: '/launch', input, output, resume: 'session-1234', escapeTimeoutMs: 20 })
+  await waitFor(() => plain(text).includes('history answer'), 'transcript')
+  input.write(CTRL_D) // the rail takes the keyboard
+  await new Promise(resolve => setTimeout(resolve, 120))
+  input.write('n') // the rail's own new-Session key
+  await waitFor(() => fake.created.length === 1, 'new Session')
+  // The new Session lands in the open Session's directory, not the launch one.
+  expect(fake.workspaces).toEqual(['/workspace'])
+  input.write('/quit\r')
+  await expect(run).resolves.toBe(0)
+})
+
+test('Ctrl-D then Ctrl-N and Enter switches to the next Session in the rail', async () => {
   const fake = fakeBackend()
   fake.setSessions([
     { sessionId: 'session-1234', updatedAt: Date.now(), running: false, blank: false, cwd: '/workspace', title: 'current one' },
@@ -975,7 +991,7 @@ test('Esc then Ctrl-N and Enter switches to the next Session in the rail', async
   cleanups.push(() => { input.destroy(); output.destroy() })
   const run = runTerminalClient({ backend: fake.backend, cwd: '/workspace', input, output, resume: 'session-1234', escapeTimeoutMs: 20 })
   await waitFor(() => plain(text).includes('older one'), 'rail rows')
-  input.write('\u001b')
+  input.write(CTRL_D) // the rail takes the keyboard
   await new Promise(resolve => setTimeout(resolve, 120))
   input.write('\u000e') // Ctrl-N
   await new Promise(resolve => setTimeout(resolve, 80))
@@ -1007,7 +1023,7 @@ test('Up recalls the open Session’s prompts, not one the reader left', async (
   await waitFor(() => plain(tty.painted()).includes('only in the first Session'), 'the first Session’s recall')
   // The composer still shows the recall; the switch itself is what gives the
   // empty draft back, so the next Up starts from this Session's journal.
-  tty.input.write('\u001b')
+  tty.input.write(CTRL_D)
   await new Promise(resolve => setTimeout(resolve, 120))
   tty.input.write('\u000e') // Ctrl-N
   await new Promise(resolve => setTimeout(resolve, 80))
@@ -1209,17 +1225,17 @@ test('Ctrl-F comes back from the editor, and closing the editor brings the conve
   expect(editor.writes()).toContain(':qa')
 })
 
-test('leaving the rail with Escape brings a hidden conversation back', async () => {
+test('Ctrl-F leaves the rail and brings a hidden conversation back', async () => {
   const fake = fakeBackend()
   const tty = startTty(fake)
   await waitFor(() => tty.painted().includes('history answer'), 'transcript')
   const mark = tty.painted().length
   tty.input.write(CTRL_F) // hide: the keyboard lands on the rail
   await waitFor(() => !plain(tty.painted().slice(mark)).includes('history answer'), 'conversation hidden')
-  tty.input.write('\u001b') // Escape leaves the rail, so the composer has to come back
+  tty.input.write(CTRL_F) // the conversation takes the keyboard back, so the composer comes with it
   await waitFor(() => plain(tty.painted().slice(mark)).includes('❯'), 'composer restored')
-  tty.input.write('esc-return\r')
-  await waitFor(() => fake.prompts.includes('esc-return'), 'composer takes input')
+  tty.input.write('composer-return\r')
+  await waitFor(() => fake.prompts.includes('composer-return'), 'composer takes input')
   tty.input.write('/quit\r')
   await expect(tty.run).resolves.toBe(0)
 })
@@ -1235,16 +1251,17 @@ test('a composer draft survives moving into the rail and back', async () => {
   await waitFor(() => plain(text).includes('history answer'), 'transcript')
   input.write('draft text')
   await new Promise(resolve => setTimeout(resolve, 60))
-  // Esc still moves the keyboard even with a draft: the composer is not cleared.
-  input.write('\u001b')
+  // The panel key moves the keyboard even with a draft: the composer is not cleared.
+  input.write(CTRL_D)
   await new Promise(resolve => setTimeout(resolve, 120))
   input.write('/')
   input.write('q')
   await waitFor(() => plain(text).includes('> q'), 'rail filter')
-  // Esc clears the filter, Esc again leaves the rail; the draft is still there.
+  // Esc clears the filter and stops there; the draft is still in the composer when
+  // the conversation takes the keyboard back.
   input.write('\u001b')
   await new Promise(resolve => setTimeout(resolve, 80))
-  input.write('\u001b')
+  input.write(CTRL_F)
   await new Promise(resolve => setTimeout(resolve, 80))
   input.write('\r')
   await waitFor(() => fake.prompts.includes('draft text'), 'draft submit')
@@ -1252,11 +1269,11 @@ test('a composer draft survives moving into the rail and back', async () => {
   await expect(run).resolves.toBe(0)
 })
 
-test('Esc moves onto the rail before the first Session has opened', async () => {
+test('Ctrl-D moves onto the rail before the first Session has opened', async () => {
   const fake = fakeBackend()
   const listSessions = fake.backend.listSessions.bind(fake.backend)
   // A slow list is the window in which `sessionId` is still unset: the rail is
-  // already painted, so the leftward move has to work there too.
+  // already painted, so the panel key has to work there too.
   fake.backend.listSessions = async () => {
     await new Promise(resolve => setTimeout(resolve, 800))
     return await listSessions()
@@ -1268,7 +1285,7 @@ test('Esc moves onto the rail before the first Session has opened', async () => 
   cleanups.push(() => { input.destroy(); output.destroy() })
   const run = runTerminalClient({ backend: fake.backend, cwd: '/workspace', input, output, resume: 'session-1234', escapeTimeoutMs: 20 })
   await waitFor(() => plain(text).includes('+ new session'), 'rail')
-  input.write('\u001b')
+  input.write(CTRL_D)
   await new Promise(resolve => setTimeout(resolve, 120))
   input.write('/')
   input.write('zz')
@@ -1881,6 +1898,34 @@ function startTty(fake: FakeBackend, columns = 100, promptLanguage?: boolean, re
   return { input, output, painted: () => text, run }
 }
 
+/**
+ * Point the client at a throwaway state root and read its debug trace back.
+ *
+ * Which surface a card chose is only visible in the client's own trace, and that
+ * log is best effort: it does not create the directory, so the test does.
+ * @param prefix - the temp directory's name, one per test.
+ * @returns the trace so far.
+ */
+function debugTrace(prefix: string): () => string {
+  const home = mkdtempSync(join(tmpdir(), prefix))
+  const previousHome = process.env.HULALA_HOME
+  const previousDebug = process.env.HULALA_DEBUG_CLIENT
+  process.env.HULALA_HOME = home
+  process.env.HULALA_DEBUG_CLIENT = '1'
+  mkdirSync(join(home, 'logs'), { recursive: true })
+  cleanups.push(() => {
+    if (previousHome === undefined) delete process.env.HULALA_HOME
+    else process.env.HULALA_HOME = previousHome
+    if (previousDebug === undefined) delete process.env.HULALA_DEBUG_CLIENT
+    else process.env.HULALA_DEBUG_CLIENT = previousDebug
+    rmSync(home, { recursive: true, force: true })
+  })
+  return () => {
+    const file = join(home, 'logs', 'tui-debug.log')
+    return existsSync(file) ? readFileSync(file, 'utf8') : ''
+  }
+}
+
 test('TTY mode steers a running turn on Enter and queues on Alt-Enter', async () => {
   const fake = fakeBackend()
   const tty = startTty(fake)
@@ -1900,6 +1945,31 @@ test('TTY mode steers a running turn on Enter and queues on Alt-Enter', async ()
   await waitFor(() => fake.prompts.length === 4, 'follow-up')
   expect(fake.modes).toEqual(['queue', 'queue', 'steer', 'queue'])
   expect(fake.prompts).toEqual(['idle question', 'idle follow-up', 'change of plan', 'later, please'])
+  tty.input.write('/quit\r')
+  await expect(tty.run).resolves.toBe(0)
+})
+
+test('Escape takes the queue back into the composer before it stops the turn', async () => {
+  const fake = fakeBackend()
+  const tty = startTty(fake)
+  await waitFor(() => fake.handlers !== undefined, 'subscription')
+  fake.handlers?.onRunning(true)
+  await waitFor(() => tty.painted().includes('Deep diving for'), 'running indicator')
+  fake.inbox({
+    steering: [{ id: 'steer-1', text: 'prefer the  smaller diff' }],
+    followUp: [{ id: 'queue-1', text: 'then run the tests' }],
+  })
+  await waitFor(() => tty.painted().includes('Steering: prefer the smaller diff'), 'pending rows')
+  // pi's `restoreQueuedMessagesToEditor({ abort: true })`: the rows come back
+  // first, so a stop cannot strand work queued behind it.
+  tty.input.write('\u001b')
+  await waitFor(() => fake.cancels.length === 1, 'cancel request')
+  expect(fake.removes).toEqual(['steer-1', 'queue-1'])
+  await waitFor(() => tty.painted().includes('restored 2 queued messages'), 'restore notice')
+  // The text is in the composer, draining in pi's order.
+  tty.input.write('\r')
+  await waitFor(() => fake.prompts.length === 1, 'resubmitted draft')
+  expect(fake.prompts).toEqual(['prefer the  smaller diff\n\nthen run the tests'])
   tty.input.write('/quit\r')
   await expect(tty.run).resolves.toBe(0)
 })
@@ -2172,7 +2242,7 @@ test('a narrower window does not take the keyboard from an approval', async () =
   const fake = fakeBackend()
   const tty = startTty(fake)
   await waitFor(() => fake.handlers !== undefined, 'subscription')
-  tty.input.write('\u001b') // Esc: the rail takes the keyboard
+  tty.input.write(CTRL_D) // Ctrl-D: the rail takes the keyboard
   await new Promise(resolve => setTimeout(resolve, 120))
   const pending = fake.approve({ toolName: 'bash', reason: 'escalate sandbox' })
   await waitFor(() => plain(tty.painted()).includes('Tool approval'), 'approval dialog')
@@ -2195,6 +2265,90 @@ test('a narrower window does not take the keyboard from an approval', async () =
   await expect(tty.run).resolves.toBe(0)
 })
 
+test('a pending card is answered in the composer’s dock, not over the middle of the frame', async () => {
+  // The card is not a floating dialog when the window has a composer to stand in:
+  // it takes the dock, so the conversation above it keeps its rows and the dock
+  // grows by exactly the card's height.
+  const trace = debugTrace('hulala-dock-')
+  const fake = fakeBackend()
+  const tty = startTty(fake)
+  await waitFor(() => plain(tty.painted()).includes('history answer'), 'transcript')
+  const openedAt = trace().length
+  const pending = fake.ask({
+    sessionId: 'session-1234',
+    questions: [{ id: 'q1', question: 'Which database?', options: [{ label: 'Postgres' }] }],
+  })
+  await waitFor(() => plain(tty.painted()).includes('Which database?'), 'question card')
+  const opened = trace().slice(openedAt)
+  expect(opened).toContain('dock open')
+  expect(opened).not.toContain('modal open')
+  // The dock holds the keyboard, so the card is the lit surface rather than one
+  // more faint thing behind a dialog.
+  expect(tty.painted()).toContain('┌ Question ')
+  expect(tty.painted()).not.toContain('\u001b[2m┌ Question ')
+  tty.input.write('\r')
+  await expect(pending).resolves.toEqual({ answers: [{ id: 'q1', selected: ['Postgres'] }] })
+  await waitFor(() => plain(tty.painted()).includes('history answer'), 'the conversation back')
+  tty.input.write('/quit\r')
+  await expect(tty.run).resolves.toBe(0)
+})
+
+test('a question that arrives over a picker floats, so the picker keeps the dock', async () => {
+  // Taking the slot here would drop the picker for good: its own promise would
+  // never settle, and neither would the keyboard hold it owns.
+  const trace = debugTrace('hulala-picker-card-')
+  const fake = fakeBackend()
+  const tty = startTty(fake)
+  tty.input.write('/model\r')
+  await waitFor(() => plain(tty.painted()).includes('Only configured providers'), 'model selector')
+  const openedAt = trace().length
+  const pending = fake.ask({
+    sessionId: 'session-1234',
+    questions: [{ id: 'q1', question: 'Which database?', options: [{ label: 'Postgres' }] }],
+  })
+  await waitFor(() => plain(tty.painted()).includes('Which database?'), 'question card')
+  expect(trace().slice(openedAt)).toContain('modal open')
+  const mark = tty.painted().length
+  tty.input.write('\r')
+  await expect(pending).resolves.toEqual({ answers: [{ id: 'q1', selected: ['Postgres'] }] })
+  // The selector was never unseated, so it is still the dock's occupant.
+  await waitFor(() => plain(tty.painted().slice(mark)).includes('Only configured providers'), 'picker back')
+  expect(trace()).not.toContain('dock open')
+  tty.input.write('\u001b')
+  await new Promise(resolve => setTimeout(resolve, 60)) // pi-tui waits out a lone escape
+  tty.input.write('/quit\r')
+  await expect(tty.run).resolves.toBe(0)
+})
+
+test('a question on a frame with no composer floats above it, so it cannot be missed', async () => {
+  // `Ctrl-F` puts the conversation away; the Session rail takes the keyboard and
+  // the dock leaves the frame with it. A blocking question still has to be
+  // answerable, so the card falls back to the overlay.
+  const trace = debugTrace('hulala-no-dock-')
+  const fake = fakeBackend()
+  const tty = startTty(fake)
+  await waitFor(() => plain(tty.painted()).includes('history answer'), 'transcript')
+  const hiddenAt = tty.painted().length
+  tty.input.write(CTRL_F)
+  await waitFor(() => !plain(tty.painted().slice(hiddenAt)).includes('history answer'), 'conversation hidden')
+  const openedAt = trace().length
+  const pending = fake.ask({
+    sessionId: 'session-1234',
+    questions: [{ id: 'q1', question: 'Which database?', options: [{ label: 'Postgres' }] }],
+  })
+  await waitFor(() => plain(tty.painted()).includes('Which database?'), 'floating card')
+  expect(trace().slice(openedAt)).toContain('modal open')
+  tty.input.write('\r')
+  await expect(pending).resolves.toEqual({ answers: [{ id: 'q1', selected: ['Postgres'] }] })
+  // The rail held the keyboard before the card and holds it again after it, so
+  // the panel key — not a filter character — brings the composer back.
+  const backAt = tty.painted().length
+  tty.input.write(CTRL_F)
+  await waitFor(() => plain(tty.painted().slice(backAt)).includes('history answer'), 'the conversation back')
+  tty.input.write('/quit\r')
+  await expect(tty.run).resolves.toBe(0)
+})
+
 test('typing and pasting reach the dialog, never a panel behind it', async () => {
   // The keyboard sits in the rail — the panel that used to take it back when the
   // window changed shape — and then a dialog opens. Every byte it reads from
@@ -2203,7 +2357,7 @@ test('typing and pasting reach the dialog, never a panel behind it', async () =>
   const fake = fakeBackend()
   const tty = startTty(fake)
   await waitFor(() => plain(tty.painted()).includes('history answer'), 'transcript')
-  tty.input.write('\u001b') // Esc: the rail takes the keyboard
+  tty.input.write(CTRL_D) // Ctrl-D: the rail takes the keyboard
   await new Promise(resolve => setTimeout(resolve, 120))
 
   const pending = fake.approve({ toolName: 'bash', reason: 'rm -rf /tmp/x' })
@@ -2223,10 +2377,10 @@ test('typing and pasting reach the dialog, never a panel behind it', async () =>
 
   tty.input.write('f')
   await expect(pending).resolves.toBe('allowed-once')
-  // Answering it gives the keyboard back where it was: the rail. Leave it, then
-  // quit from the composer.
+  // Answering it gives the keyboard back where it was: the rail. Leave it with
+  // the panel key, then quit from the composer.
   await new Promise(resolve => setTimeout(resolve, 60))
-  tty.input.write('\u001b')
+  tty.input.write(CTRL_F)
   await new Promise(resolve => setTimeout(resolve, 60))
   tty.input.write('/quit\r')
   await expect(tty.run).resolves.toBe(0)
@@ -3518,9 +3672,8 @@ test('/chat and /nvim are the fallbacks for the conversation and the editor', as
   // keeps the frame and takes the keyboard.
   tty.input.write('/chat\r')
   await waitFor(() => !plain(tty.painted().slice(mark)).includes('history answer'), 'conversation hidden')
-  // Leaving the rail brings the conversation back, because the composer is the
-  // keyboard's home.
-  tty.input.write('\u001b')
+  // The conversation takes the keyboard back, and with it the composer it owns.
+  tty.input.write(CTRL_F)
   await waitFor(() => plain(tty.painted().slice(mark)).includes('❯'), 'composer restored')
   const nvimMark = tty.painted().length
   tty.input.write('/nvim\r')

@@ -177,10 +177,10 @@ The frame is drivable without a mouse:
 | `Shift-Cmd-K` | the command palette: every command, what it does, and its shortcut, from any column and with the conversation put away |
 | `Ctrl-,` / `Ctrl-.` | open the previous / next Session from wherever the keyboard is (`Ctrl-↑` / `Ctrl-↓` where the terminal reports no Kitty sequence for the comma and the period) |
 | `Ctrl-Q` | detach: the window closes and the Host keeps running the turn |
-| `Esc` | stop the running turn; with nothing running, move into the rail |
+| `Esc` | stop the running turn, taking the messages queued behind it back into the composer first; twice on an idle empty composer opens the Session picker |
 | `Ctrl-C` | stop the running turn; on an idle composer clear the draft, then quit |
 | `Enter` | send; while a turn runs, `Alt-Enter` queues the message as the next turn |
-| `Alt-Up` | take queued messages back into the composer |
+| `Alt-Up` | take queued messages back into the composer (stopping the turn does the same on its way out) |
 | `Ctrl-O` | expand the tool row under the pointer |
 | `Shift-Tab` | cycle the thinking level of the current model; `/thinking` opens the level picker |
 | `Ctrl-S` in the Neovim column | write the editor buffer now (it otherwise autosaves) — no panel key is a Ctrl letter with Shift, so the byte is Neovim's |
@@ -206,7 +206,7 @@ Neovim only, the divider chords), and those are delivered only by a terminal tha
 speaks the Kitty keyboard protocol — Ghostty, kitty, WezTerm and iTerm2 do,
 Terminal.app does not — so each one has a slash-command equal and the layout stays
 reachable from any terminal: `/nvim`, `/commands`, `/sessions`, and the panel
-commands `/rail`, `/chat`, `/terminal` and `/editor`, with `Esc` and a click to
+commands `/rail`, `/chat`, `/terminal` and `/editor`, with a click on the panel to
 move the keyboard. `Ctrl-,`/`Ctrl-.` need that protocol to be distinct from the comma
 and the period; `Ctrl-↑`/`↓` is the fallback every terminal reports, and
 `Shift-Cmd-↑`/`↓` (with `Ctrl-Shift-↑`/`↓`) is the third spelling. A terminal
@@ -214,8 +214,8 @@ consumes a chord it has its own binding for: Ghostty 1.4 gives `Cmd`+arrows to
 `jump_to_prompt`, so the Command pair arrives after
 `keybind = super+shift+arrow_up=unbind` (and the `_down` twin) in its config,
 while the Control pairs always arrive. `Ctrl-[` is not bound to anything — it is
-the `Esc` byte on a terminal without that report, so an "escape" to move a panel
-would abort the running turn instead.
+the `Esc` byte on a terminal without that report, which is the interrupt key, so
+a chord there would abort the running turn instead.
 
 A panel can also be taken with the pointer: clicking the conversation, the
 Session rail or the open column moves the keyboard there. The panels that do not
@@ -290,8 +290,8 @@ render            the frame loop and its sync steps
 layout            the frame: seven seats and column geometry
 editor            the bundled editor: publication, environment, marker files
 panes             the right column: a program in a pty
-composer          the input line and the dock slot a picker borrows
-overlays          approvals, questions, selectors, the keyboard hold
+composer          the input line and the dock slot a picker or a pending card borrows
+overlays          approvals, questions, and the keyboard hold
 session           the open Session, its directory, model and follow stream
 rail              the Session list column
 focus             which panel owns the keyboard, and click-to-focus

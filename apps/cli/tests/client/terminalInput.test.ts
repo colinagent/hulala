@@ -168,8 +168,7 @@ test('a held escape is given back before the key that follows it', async () => {
   // Two escapes, or an escape and a key, arriving inside the hold must not lose
   // the first one: it is a key in its own right and it comes first.
   const h = harness()
-  // A gap, because two escapes in one read are one sequence the frame reads as
-  // the double-escape chord.
+  // A gap, because two escapes in one read are one Alt chord, not two keys.
   h.send('\u001b')
   await new Promise(resolve => setTimeout(resolve, 120))
   h.send('\u001b')

@@ -132,10 +132,10 @@ hulala remote            # 列出 ~/.ssh/config 里的 alias
 | `Shift-Cmd-K` | 命令面板：每条命令做什么、快捷键是什么；在任何列里、对话收起时都能打开 |
 | `Ctrl-,` / `Ctrl-.` | 在任何焦点位置切到上一个 / 下一个会话（终端送不到逗号、句点的 Kitty 序列时用 `Ctrl-↑` / `Ctrl-↓`） |
 | `Ctrl-Q` | 断开：窗口关掉，Host 把 turn 继续跑完 |
-| `Esc` | 停掉正在跑的 turn；没有在跑时，进入会话栏 |
+| `Esc` | 停掉正在跑的 turn，先把排在它后面的消息收回 composer；composer 空闲且为空时连按两次，打开会话选择器 |
 | `Ctrl-C` | 停掉正在跑的 turn；composer 空闲时先清空草稿，再按一次退出 |
 | `Enter` | 发送；turn 在跑时用 `Alt-Enter` 排成下一个 turn |
-| `Alt-Up` | 把排队的消息取回 composer |
+| `Alt-Up` | 把排队的消息取回 composer（停掉 turn 时也会顺手这么做） |
 | `Ctrl-O` | 展开当前指向的工具行 |
 | `Shift-Tab` | 循环切换当前模型的思考等级；`/thinking` 打开等级选择器 |
 | `Ctrl-S`（在 Neovim 列里） | 立刻写编辑器缓冲区（平时自动保存）——没有任何面板键是 Ctrl 加字母再加 Shift，所以这个字节归 Neovim |
@@ -156,7 +156,7 @@ hulala remote            # 列出 ~/.ssh/config 里的 alias
 键才是 Command 组合（命令面板 `Shift-Cmd-K`、只留 Neovim 的 `Ctrl-Shift-G`、分割线那几组），
 只有说 Kitty 键盘协议的终端才送得到：Ghostty、kitty、WezTerm、iTerm2 可以，Terminal.app
 不行——所以每一个都有等价的斜杠命令，任何终端上都能用：`/nvim`、`/commands`、`/sessions`，
-以及面板命令 `/rail`、`/chat`、`/terminal`、`/editor`，再加上 `Esc` 和鼠标点击来移动键盘。
+以及面板命令 `/rail`、`/chat`、`/terminal`、`/editor`，再加上点击面板来移动键盘。
 其中 `Ctrl-,`/`Ctrl-.` 要靠那个协议才能和逗号、句点区分开；`Ctrl-↑`/`↓` 是任何终端都收得到的
 兜底，`Shift-Cmd-↑`/`↓`（以及 `Ctrl-Shift-↑`/`↓`）是第三种写法。`Ctrl-[` 不再绑任何动作——
 在没有键盘协议的终端里它就是 `Esc` 的字节，拿它当「左移」会顺手取消正在跑的回合。

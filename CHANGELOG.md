@@ -15,6 +15,20 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ### Changed
 
+- `Esc` is the interrupt key and nothing else. On an idle composer it no longer
+  jumps the keyboard into the Session rail — the panel keys name a panel, and
+  `Ctrl-D` is the rail's — so the draft stays in the composer and a key typed
+  after the press still lands there. Two presses inside half a second on an
+  empty composer open the Session picker, whether the rail is on screen or not,
+  which is pi's `doubleEscapeAction` gesture. Leaving the rail is `Ctrl-F`
+  (conversation) or `Ctrl-D` (put it away); the filter box still clears its own
+  query on `Esc` first.
+- Stopping a turn takes the queue with it, the way pi's interrupt does: the
+  messages queued behind that turn come back into the composer before the Host is
+  asked to abort, so a stop never strands work the reader queued and cannot see
+  leave. `Esc`, `Ctrl-C` and `/cancel` are one path, `Alt-Up` is the same move on
+  its own. Rows carrying attachments the terminal cannot hold stay queued and say
+  so, because dropping them would silently lose the work.
 - An approval or a question is answered in the composer's dock instead of in a
   dialog over the middle of the frame. A pending card is the surface the next
   keystroke goes to, and the composer is where that answer belongs: the card

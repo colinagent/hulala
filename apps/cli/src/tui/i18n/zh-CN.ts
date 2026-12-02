@@ -66,7 +66,7 @@ export const zhCN: MessageTable = {
   'host.export': '将当前会话内容导出为 ZIP',
 
   'keymap.action.quit': '退出：窗口关闭，Host 继续运行',
-  'keymap.action.interrupt': '取消当前回合；空闲时进入会话栏',
+  'keymap.action.interrupt': '取消当前回合；输入框空闲时连按两次挑选会话',
   'keymap.action.cancel': '清空草稿，再按取消回合；连按两次退出',
   'keymap.action.thinking': '循环思考等级',
   'keymap.action.dequeue': '把待发消息收回输入框',
@@ -111,12 +111,12 @@ export const zhCN: MessageTable = {
   'help.key.submit': 'Enter 提交（回合运行中则插话）· Alt-Enter 排队 · Alt-Up 回收待发消息 · Ctrl-J 换行',
   'help.key.move': '↑/↓ 或 Ctrl-N/P 上下（历史/列表）· Tab 补全',
   'help.key.thinking': ({ thinking }) => `${thinking} 循环思考等级 · /thinking 选择等级（当前会话与新会话）`,
-  'help.key.escape': ({ interrupt }) => `${interrupt} 取消当前回合 · 空闲时进左侧会话栏（草稿保留）`,
+  'help.key.escape': ({ interrupt }) => `${interrupt} 取消当前回合 · 输入框空闲且为空时连按两次挑选会话`,
   'help.key.exit': ({ cancel, quit, redraw, expand }) => `${cancel} 取消/退出 · ${quit} 退出 · ${redraw} 重绘 · ${expand} 展开/折叠工具输出`,
   'help.key.columns': ({ rail, chat, terminal, editor, editorOnly, dividerLeft, dividerRight }) => `${rail} 会话栏 · ${chat} 对话栏 · ${terminal} 终端列 · ${editor} Neovim 列：按一下把键盘交给那一栏，再按一下收起（屏幕上最后一块不会被关掉） · ${editorOnly} 只留 Neovim（需要 Kitty 键盘协议，/nvim 始终可用） · ${dividerLeft} / ${dividerRight} 移动焦点列旁的分割线`,
   'help.key.sessions': ({ previous, next }) => `${previous} / ${next} 在任意位置切上一个/下一个会话 · /sessions 搜索列表`,
   'help.key.commands': ({ commands }) => `${commands} 从任何位置打开命令面板：每条命令做什么、它的快捷键是什么`,
-  'help.key.rail': '会话栏：↑↓/j k/Ctrl-N P 移动 · Enter 切换 · n 新建 · / 搜索 · ←/→ 展开全部 · r 刷新 · Esc 回输入框',
+  'help.key.rail': '会话栏：↑↓/j k/Ctrl-N P 移动 · Enter 切换 · n 新建 · / 搜索 · ←/→ 展开全部 · r 刷新 · Ctrl-F 回输入框',
   'help.key.more': '会话栏最多先列 30 个：「更多」行上 Enter 展开其余（「收起」收回）',
   'help.key.mouse': '鼠标点击行首 ▸ 展开/折叠该行',
 

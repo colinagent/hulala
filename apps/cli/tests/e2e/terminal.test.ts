@@ -85,9 +85,9 @@ e2e('a tail that follows a delivered Escape is consumed, never typed', async () 
   await withClient(async (client) => {
     client.write('ab')
     await client.waitFor(screen => screen.includes('ab'), 'the typed letters')
-    // Past the escape hold: the frame already saw the Escape key (which moves
-    // focus out of the composer). The tail is still recognised as the arrow it
-    // is — consumed by the frame — and never typed as `[D`.
+    // Past the escape hold: the frame already saw the Escape key, which is the
+    // interrupt key and leaves the draft alone. The tail is still recognised as
+    // the arrow it is — consumed by the frame — and never typed as `[D`.
     client.write('\u001b')
     await new Promise(resolve => setTimeout(resolve, 150))
     client.write('[D')

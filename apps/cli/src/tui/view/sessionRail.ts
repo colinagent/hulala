@@ -307,7 +307,7 @@ export class SessionRail implements Component {
     return { handled: true }
   }
 
-  /** True while Esc belongs to the filter box rather than to leaving the rail. */
+  /** True while the filter box has the keyboard inside the rail. */
   get filterFocused(): boolean {
     return this.searching
   }

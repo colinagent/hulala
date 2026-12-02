@@ -127,23 +127,27 @@ menu and leaves the draft alone.
 `Esc` aborts the running turn, like pi's `app.interrupt`: the Host cancels the
 request and any tool call in flight, the text already streamed stays in the
 transcript, and the turn closes with a `Turn cancelled` notice instead of a new
-attempt. `Ctrl-C` does the same while a turn runs; on an idle composer it clears
-the input first and then quits on the second press. `/cancel` sends the same
-request.
+attempt. The queue comes back first, the way pi's
+`restoreQueuedMessagesToEditor({ abort: true })` does: the Host keeps the inbox on
+a cancel, so every queued message is read back out of it and into the composer
+before the turn is stopped — otherwise a stop would leave the reader's own queued
+text where they cannot reach it (`Alt-Up` is the same move on its own; rows
+carrying attachments the terminal cannot hold stay queued and say so). `Ctrl-C`
+does the same while a turn runs; on an idle composer it clears the input first and
+then quits on the second press. `/cancel` sends the same request.
 
 An `Esc` press belongs elsewhere in two cases. While the completion menu is open
 it only closes the menu, and while a column has focus it belongs to the program
 whenever the program has something to cancel — a full-screen terminal program, or
-Neovim outside normal mode. With no turn running, `Esc` is the leftward move into
-the Session rail, keeping whatever draft the composer holds; inside the rail it
-returns to the composer (clearing the filter first). With the rail put away, a
-second `Esc` within half a second opens the searchable Session picker
-(`/sessions`) instead. `Ctrl-D` is the explicit way to the rail and back, so it
-stays the fallback for terminals or input methods that swallow `Esc`, and `/rail`
-is the same cycle typed from the composer. Neovim's `<C-s>` is untouched: no
-panel key is a Ctrl letter with Shift, so the shipped config's `:write` binding
-still reaches the editor wherever the keyboard is. A bare `Ctrl-S` is nobody's
-either — in a shell it is the shell's own flow-control byte.
+Neovim outside normal mode. Everywhere else it is the interrupt key and nothing
+more: it cancels the running turn, leaves whatever draft the composer holds, and
+never moves the keyboard between panels — a panel is named with its own key. On
+an idle empty composer a second `Esc` within half a second opens the searchable
+Session picker (`/sessions`). `Ctrl-D` is the explicit way to the rail and back,
+and `/rail` is the same cycle typed from the composer. Neovim's `<C-s>` is
+untouched: no panel key is a Ctrl letter with Shift, so the shipped config's
+`:write` binding still reaches the editor wherever the keyboard is. A bare
+`Ctrl-S` is nobody's either — in a shell it is the shell's own flow-control byte.
 
 `Ctrl-[` is deliberately not a binding anywhere: it is the `0x1b` byte of `Esc` on
 a terminal that answers no keyboard report, so a chord there would be
@@ -355,7 +359,7 @@ unless they are the open one.
 | `Ctrl-D` (or `/rail`) | take the keyboard to the rail (a draft stays where it was); press again to put the rail away, and again to bring it back |
 | `Ctrl-F` (or `/chat`) | take the keyboard to the conversation; from the composer, put the conversation away (the rail or the column keeps the frame) |
 | `Ctrl-G` / `Ctrl-T` | the same cycle for the Neovim column and the built-in terminal column |
-| `Esc` | from the composer: into the rail when idle, cancel the turn when one runs; inside the rail: back to the composer |
+| `Esc` | from the composer: cancel the running turn and take the queue back into the composer, and on an idle empty composer open the Session picker on a second press; inside the rail: clear the filter, nothing else (`Ctrl-F` returns to the composer) |
 | `Ctrl-,` / `Ctrl-.` (or `Ctrl-↑` / `Ctrl-↓`) | open the previous / next Session from anywhere; in the rail `Ctrl-N` / `Ctrl-P` move the cursor instead |
 | `↑`/`↓`, `j`/`k`, `Ctrl-P`/`Ctrl-N` | move the cursor |
 | `Enter` | open the Session (on the `all` row: fold or unfold it) |

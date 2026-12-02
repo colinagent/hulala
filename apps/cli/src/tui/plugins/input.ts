@@ -30,10 +30,12 @@
  * `Ctrl-I`: that is the `Tab` byte, so a legacy terminal would deliver completion
  * instead of the mode.
  *
- * `Ctrl-Q` exits, in the slot pi gives `Ctrl-D`. `Esc` is the one key that
- * belongs to a column's program whenever the program has something to cancel,
- * which the editor reports through its mode file and the terminal through the
- * alternate screen.
+ * `Ctrl-Q` exits, in the slot pi gives `Ctrl-D`. `Esc` is pi's `app.interrupt`
+ * and nothing else: it never moves the keyboard between panels, because the
+ * panel keys are what name a place. It is the one key that belongs to a
+ * column's program whenever the program has something to cancel, which the
+ * editor reports through its mode file and the terminal through the alternate
+ * screen.
  *
  * `Ctrl-,` / `Ctrl-.` walk the Sessions from wherever the keyboard is, with
  * `Ctrl-↑`/`Ctrl-↓` behind them for a terminal that reports no Kitty sequence for
@@ -323,16 +325,15 @@ export function apply(ctx: Context, config: InputPluginConfig): void {
     if (rails.focused) {
       if (matchesAction('app.interrupt', data)) {
         if (isKeyRelease(data)) return { consume: true }
-        // The filter box is nested inside the rail: its Esc clears the query
-        // first, and only the next one leaves the rail.
+        // The filter box is nested inside the rail: its Esc clears the query.
+        // Outside it Esc is swallowed: this panel has nothing to interrupt, and
+        // `Esc` is not a way out of a panel — `Ctrl-F` and `Ctrl-D` are.
         if (rails.filterFocused) {
           rails.handleInput(data)
           // Consuming input skips pi-tui's own "dispatch + repaint" step, so the
           // frame has to be requested here or the change waits for the rail tick.
           render.request()
-          return { consume: true }
         }
-        rails.blur()
         return { consume: true }
       }
       if (matchesAction('app.cancel', data)) {
@@ -379,9 +380,11 @@ export function apply(ctx: Context, config: InputPluginConfig): void {
       return { consume: true }
     }
     // Esc is the interrupt key, as in pi's `app.interrupt`: it aborts the running
-    // turn, and on an idle composer it moves the keyboard into the rail. The
-    // completion menu keeps the first press for closing itself, and a focused
-    // column keeps the byte while it has something to cancel (above).
+    // turn and does nothing else. It is not a panel key, so the keyboard stays
+    // where it is; the only other thing it does is pi's double press on an idle
+    // empty composer, which opens the Session picker. The completion menu keeps
+    // the first press for closing itself, and a focused column keeps the byte
+    // while it has something to cancel (above).
     if (matchesAction('app.interrupt', data)) {
       // Kitty-protocol key releases repeat the code without a new press.
       if (isKeyRelease(data)) return { consume: true }
@@ -390,15 +393,8 @@ export function apply(ctx: Context, config: InputPluginConfig): void {
         void commands.cancel()
         return { consume: true }
       }
-      // Esc is the leftward way out while the rail is on screen, draft or not:
-      // the draft survives (blurring does not clear the composer). It also works
-      // before the first Session has opened — the list is already painted, and
-      // Enter on a row opens one. With the rail put away, the old double-Esc
-      // picker stays available on an empty composer.
-      if (layout.railWanted) {
-        rails.focus()
-        return { consume: true }
-      }
+      // A press with a draft in the composer is only remembered: pi leaves the
+      // text alone and so does this, whatever the frame is drawing beside it.
       if (editor.getText().trim() !== '') return { consume: true }
       if (session.id === undefined) return { consume: true }
       const now = Date.now()

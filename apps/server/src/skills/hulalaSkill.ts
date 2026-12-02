@@ -36,7 +36,7 @@ export interface SkillShortcut {
 /** Every binding the client defines out of the box, in the client's order. */
 export const HULALA_SHORTCUTS: readonly SkillShortcut[] = [
   { action: 'app.quit', keys: 'Ctrl-Q', description: 'quit: the window closes, the Host keeps running' },
-  { action: 'app.interrupt', keys: 'Esc', description: 'cancel the running turn; when idle, move into the rail' },
+  { action: 'app.interrupt', keys: 'Esc', description: 'cancel the running turn; twice on an idle composer, pick a Session' },
   { action: 'app.cancel', keys: 'Ctrl-C', description: 'clear the draft, then cancel the turn; twice quits' },
   { action: 'app.thinking', keys: 'Shift-Tab', description: 'cycle the thinking level' },
   { action: 'app.dequeue', keys: 'Alt-↑', description: 'take queued messages back into the composer' },
