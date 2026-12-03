@@ -27,10 +27,10 @@ first. The [install details](#install-details) cover the Node.js fallback,
 <p align="center">
   <img src="assets/screens/03-files.png" alt="The editor column on the Session directory: the real file tree with a file open beside it" width="900" />
   <br />
-  <sub><code>Ctrl-D</code>: Neovim on the Session directory — the bundled file tree, a file opened from it, and buffers kept while the column is hidden.</sub>
+  <sub><code>Ctrl-G</code>: Neovim on the Session directory — the bundled file tree, a file opened from it, and buffers kept while the column is hidden.</sub>
 </p>
 
-`Ctrl-D` opens the editor on the Session directory, so it is also the file tree:
+`Ctrl-G` opens the editor on the Session directory, so it is also the file tree:
 the bundled explorer (`apps/cli/vendor/snacks.nvim`) replaces netrw, and picking
 a file opens it beside the tree in the same column.
 
@@ -170,9 +170,10 @@ The frame is drivable without a mouse:
 | Keys | Does |
 |---|---|
 | `Ctrl-D` | the Session rail: takes the keyboard there, press again to put the rail away, and again to bring it back (a draft stays where it was) |
-| `Ctrl-F` | the conversation: takes the keyboard there; from the composer, puts the conversation away while the rail or the column keeps the frame |
+| `/chat` | puts the conversation away from the composer. It has no key of its own — `Ctrl-F` stays the composer's forward-char — and the way back is the panel key of whatever has the keyboard: `Ctrl-D` on the rail (which puts it away), `Esc` or `Ctrl-G`/`Ctrl-T` on a column |
 | `Ctrl-T` | the built-in terminal column: takes the keyboard there, or puts the column away (the shell keeps its jobs) |
 | `Ctrl-G` | the Neovim column: takes the keyboard there, or asks Neovim to leave (it asks before dropping unwritten buffers) |
+| `Ctrl-;` / `Ctrl-'` | move the keyboard one painted panel left / right — the rail, the conversation, the column — with no wrap (needs the Kitty keyboard protocol; without it the character is typed, and the panel keys above are the way across) |
 | `Ctrl-Shift-G` | Neovim only: put the Session rail and the conversation away and leave the editor column alone; press again to restore the layout from before (needs the Kitty keyboard protocol, or `/nvim`) |
 | `Shift-Cmd-K` | the command palette: every command, what it does, and its shortcut, from any column and with the conversation put away |
 | `Ctrl-,` / `Ctrl-.` | open the previous / next Session from wherever the keyboard is (`Ctrl-↑` / `Ctrl-↓` where the terminal reports no Kitty sequence for the comma and the period) |
@@ -230,11 +231,17 @@ Every chord above can be rebound in `$HULALA_HOME/config/keybindings.json`:
 
 ```json
 {
-  "panel.editor": ["ctrl+f"],
+  "panel.chat": ["ctrl+f"],
   "panel.rail": ["ctrl+y"],
   "panel.commands": ["shift+super+k", "f1"]
 }
 ```
+
+The first line is the one rebinding worth knowing about: `panel.chat` ships with no
+key of its own — `Ctrl-F` stays the composer's forward-char, and `Ctrl-;` / `Ctrl-'`
+are the walk that reaches it from the rail — and this is where a reader who wants a
+global conversation key takes one, at the price of the caret moving only with the
+arrow keys.
 
 A value is a list of key spellings (the same names the tables use: `ctrl`, `alt`,
 `shift`, `super`, plus a letter, `escape`, `enter`, `tab`, `space`, `pageup`,

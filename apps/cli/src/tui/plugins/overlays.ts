@@ -175,8 +175,8 @@ export function apply(ctx: Context, config: OverlaysPluginConfig): void {
    * dock grows by exactly the card's own height instead of burying the transcript
    * under a dialog in the middle of the frame.
    *
-   * A frame with no composer on screen has no dock to stand in — `Ctrl-F`'s
-   * side-columns layout and Neovim-only mode put the conversation away — so the
+   * A frame with no composer on screen has no dock to stand in — `/chat` and
+   * Neovim-only mode put the conversation away — so the
    * card floats above that frame instead. A blocking question with no visible
    * card would hang the turn with nothing to press.
    *

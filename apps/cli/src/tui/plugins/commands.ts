@@ -26,7 +26,7 @@ import type { PasteFile, TerminalPromptMode, TerminalSession } from '../data/rem
 import { liveImageReadPorts, readClipboardPaste } from '../clipboard.js'
 import { draftFromClipboard } from '../paste.js'
 import { languageName, parseLanguage } from '../../language.js'
-import { KEY_ACTIONS, actionHint } from '../../keymap.js'
+import { KEY_ACTIONS, actionHint, shipsUnbound } from '../../keymap.js'
 import type { PaneKind } from '../pane/focus.js'
 import type { CatalogEntry } from '../commandCatalog.js'
 import { clientCommandName, isCommandLine, parseCommandLine, resolveHostCommand, setHostCommands, type ClientCommandName } from '../commandCatalog.js'
@@ -66,16 +66,27 @@ export interface TuiCommands {
   /** Ask the Host to abort the running turn. */
   cancel(): Promise<void>
   /**
-   * `Ctrl-D` / `Ctrl-F` / `Ctrl-T` / `Ctrl-G`: take the keyboard to one panel,
+   * `Ctrl-D` / `Ctrl-T` / `Ctrl-G` and `/chat`: take the keyboard to one panel,
    * or put that panel away.
    *
-   * One implementation for four chords and four slash commands (`/rail`,
-   * `/chat`, `/terminal`, `/editor`) because the cycle is one rule. The frame
-   * never loses its last panel: hiding the only one left is refused with a
-   * notice.
-   * @param panel - the panel the chord names.
+   * One implementation for three chords and four slash commands (`/rail`,
+   * `/chat`, `/terminal`, `/editor`) because the cycle is one rule. The
+   * conversation is the one panel reached by a command alone: its `Ctrl-F` is
+   * the composer's forward-char. The frame never loses its last panel: hiding
+   * the only one left is refused with a notice.
+   * @param panel - the panel the chord or command names.
    */
   focusPanel(panel: FramePanel): void
+  /**
+   * `Ctrl-;` / `Ctrl-'`: move the keyboard one panel left or right.
+   *
+   * The panel keys name a place; this walk is the frame read in order. The
+   * conversation is always on the walk — it is the keyboard's home — so stepping
+   * onto it brings it back when `/chat` had put it away, which is the one hop a
+   * panel key cannot make. The ends clamp: one press is one panel, never a wrap.
+   * @param direction - `-1` for left, `1` for right.
+   */
+  focusStep(direction: -1 | 1): void
   /**
    * `Ctrl-Shift-G` / `/nvim`: leave only the editor column, or come back from it.
    *
@@ -216,42 +227,42 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
     + (layout.paneId === undefined ? 0 : 1)
 
   /**
-   * Refuse to put the last panel away.
+   * Refuse to put the conversation away when it is the last panel drawn.
    *
    * The frame must never become empty: with nothing drawn there is no composer to
    * type into, no rail to move through and no column to look at, and the window
-   * would be a blank screen with a live Agent behind it. Every panel key asks this
-   * before it hides anything, so the refusal lands on the key that would have
-   * closed the last surface.
+   * would be a blank screen with a live Agent behind it. The conversation is the
+   * only panel that can be the last one — putting the rail or a column away hands
+   * the keyboard home and brings the conversation back on screen (`rail.hide`,
+   * `panes.hide`) — so this check has exactly one caller, and the refusal lands
+   * on the key that would have closed the last surface. The notice is always
+   * readable here: it is the conversation that is drawing it.
    * @returns true when the hide was refused (and the refusal has been said).
    */
-  const refusedLastPanel = (): boolean => {
+  const refusedToHideConversation = (): boolean => {
     if (visiblePanels() > 1) return false
     reducer.addNotice(t('input.keepPanel'))
-    // With the conversation away the notice has nowhere to be read yet, so the
-    // refusal is also audible: the bell is what says "that key did nothing" when
-    // there is no surface to print it on.
-    if (!layout.conversationShown) terminal.write('\u0007')
     repaint()
     return true
   }
 
   /**
-   * `Ctrl-D` / `Ctrl-F` / `Ctrl-T` / `Ctrl-G`: take the keyboard to a panel, or
+   * `Ctrl-D` / `Ctrl-T` / `Ctrl-G` and `/chat`: take the keyboard to a panel, or
    * put that panel away.
    *
    * The rule is the same for all four, which is why it lives in one place: a
    * panel without the keyboard takes it, a panel with it goes away, and a panel
    * that is away comes back with the keyboard on it. The conversation is the
    * keyboard's home, so hiding any other panel returns there (bringing it back on
-   * screen if it had been put away); hiding the conversation itself hands the
-   * keyboard to the nearest panel still drawn — the rail, then the column.
+   * screen if it had been put away — which is also how a conversation hidden with
+   * `/chat` is recovered when it left the rail alone in the frame); hiding the
+   * conversation itself hands the keyboard to the nearest panel still drawn — the
+   * rail, then the column.
    * @param panel - the panel the chord names.
    */
   const focusPanel = (panel: FramePanel): void => {
     if (panel === 'rail') {
       if (rail.focused) {
-        if (refusedLastPanel()) return
         rail.hide()
       } else {
         focus.rail()
@@ -261,12 +272,12 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
     }
     if (panel === 'chat') {
       if (focus.panel === 'composer') {
-        if (refusedLastPanel()) return
+        if (refusedToHideConversation()) return
         layout.setConversationVisible(false)
         // The composer left the frame with the conversation. What is still drawn
         // takes the keyboard: the rail first, then the column that shares the
-        // frame with it. One of them is up, or `refusedLastPanel` would have
-        // returned above.
+        // frame with it. One of them is up, or `refusedToHideConversation` would
+        // have returned above.
         if (layout.railShown) focus.rail()
         else if (panes.visible !== undefined) focus.pane(panes.visible)
       } else {
@@ -277,7 +288,6 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
     }
     const kind: PaneKind = panel === 'editor' ? 'editor' : 'terminal'
     if (panes.focused && panes.visible === kind) {
-      if (refusedLastPanel()) return
       panes.hide(kind)
       repaint()
       return
@@ -290,6 +300,34 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
       rail.unfocus()
       panes.focus(kind, session.cwd)
     }
+    repaint()
+  }
+
+  /**
+   * `Ctrl-;` / `Ctrl-'`: one panel to the left or to the right.
+   *
+   * Read left to right off the frame: the rail, the conversation, the column.
+   * The conversation is always in the list, even with `/chat` having put it away,
+   * because it is the keyboard's home — stepping onto it is also how it comes
+   * back without closing the rail. The other two are only in the list while they
+   * are painted: a key that moves focus never starts a program or opens a panel.
+   * A direction that runs out of panels does nothing at all, so the walk never
+   * wraps and the reader can count presses.
+   * @param direction - `-1` for left, `1` for right.
+   */
+  const focusStep = (direction: -1 | 1): void => {
+    const order: FramePanel[] = []
+    if (layout.railShown) order.push('rail')
+    order.push('chat')
+    const column = panes.visible
+    if (column !== undefined) order.push(column)
+    const here: FramePanel =
+      focus.panel === 'rail' ? 'rail' : focus.panel === 'pane' && column !== undefined ? column : 'chat'
+    const target = order[order.indexOf(here) + direction]
+    if (target === undefined) return
+    if (target === 'rail') focus.rail()
+    else if (target === 'chat') focus.composer()
+    else focus.pane(target)
     repaint()
   }
 
@@ -380,7 +418,9 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
     reducer.addNotice(`${keymap.path}`)
     for (const action of KEY_ACTIONS) {
       const keys = actionHint(action.id)
-      const label = keys === '' ? t('keymap.none') : keys
+      // An action the user emptied is "disabled"; one that ships without a key
+      // (`panel.chat`) simply has none, and `/keys` must not claim otherwise.
+      const label = keys !== '' ? keys : shipsUnbound(action.id) ? t('keymap.unbound') : t('keymap.none')
       reducer.addNotice(`${label.padEnd(20)}${t(action.label)}`)
     }
     for (const problem of problems) reducer.addError(keymap.describe(problem))
@@ -771,6 +811,7 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
     dequeue,
     openPalette,
     focusPanel,
+    focusStep,
     toggleEditorOnly,
     modeFor: (gesture: 'enter' | 'accelerated') => (gesture === 'accelerated' || !reducer.busy ? 'queue' : 'steer'),
     cancel,

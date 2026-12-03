@@ -10,25 +10,29 @@
  * The frame has three columns: the session rail on the left, the conversation in
  * the middle, and one sidebar column on the right — the built-in terminal on
  * `Ctrl-T`, Neovim on `Ctrl-G`. The two sidebar columns are mutually exclusive
- * but keep their own processes while the other is shown. Every panel has one key
+ * but keep their own processes while the other is shown. Each panel has one key
  * and the key is a cycle: a panel without the keyboard takes it (`Ctrl-D` the
- * rail, `Ctrl-F` the conversation, `Ctrl-T` the terminal column, `Ctrl-G` the
- * Neovim column), a panel holding it is put away by the same key, and a panel that
- * is away comes back with the keyboard on it. `Ctrl-G` asks Neovim to leave before
+ * rail, `Ctrl-T` the terminal column, `Ctrl-G` the Neovim column), a panel holding
+ * it is put away by the same key, and a panel that is away comes back with the
+ * keyboard on it. `Ctrl-G` asks Neovim to leave before
  * closing its column, so unwritten buffers are a question rather than a kill. The
  * frame never loses its last panel: the key that would close the only surface
  * left says so instead. `Ctrl-Shift-G` is the exception to the cycle: it puts the
  * rail and the conversation away and leaves Neovim alone, because "just the
  * editor" is a place the reader wants to be, not a panel they want to nudge.
- * `Ctrl-Q` exits, in the slot pi gives `Ctrl-D`. `Ctrl-H` and `Ctrl-L` are
- * nobody's: `<C-h>` is the alternate backspace every readline program honours, so
- * the input pipeline projects it onto Backspace and leaves `Ctrl-L` to the
- * program (`tui/plugins/input.ts`). `Esc` is the other way out, and the one that
+ * `Ctrl-Q` exits, in the slot pi gives `Ctrl-D`. `Ctrl-H`, `Ctrl-L` and `Ctrl-F`
+ * are nobody's: `<C-h>` is the alternate backspace every readline program honours,
+ * so the input pipeline projects it onto Backspace; `Ctrl-L` stays the program's
+ * redraw (`tui/plugins/input.ts`); and `Ctrl-F` is `forward-char` in the composer
+ * (pi-tui's `tui.editor.cursorRight`), page-down in Neovim and `forward-char`
+ * again in a shell, so the conversation is the one panel reached by `/chat` and a
+ * click instead of a chord.
+ * `Esc` is the other way out, and the one that
  * needs a rule: Neovim keeps it whenever it has something to cancel (see
  * `tui/pane/focus.ts`) and the terminal keeps it while a full-screen program owns
  * the alternate screen. `Ctrl-W` is not intercepted while a column has focus, so
- * Neovim's window prefix works; the panel keys do take `<C-t>`, `<C-f>` and
- * `<C-g>` from a focused program, which is the price of naming the panels.
+ * Neovim's window prefix works; the panel keys do take `<C-t>` and `<C-g>` from a
+ * focused program, which is the price of naming the panels.
  *
  * The panel keys are single control letters, so every terminal reports them and
  * no Kitty keyboard report is needed to move between panels. The Command chords

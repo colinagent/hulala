@@ -25,10 +25,10 @@ Neovim 和 ripgrep 随包自带，需要的 Node.js 也由安装器提供，先�
 <p align="center">
   <img src="assets/screens/03-files.png" alt="编辑器列开在会话目录上：真实文件树，旁边打开着一个文件" width="900" />
   <br />
-  <sub><code>Ctrl-D</code>：在会话目录上打开 Neovim——内置文件树、从树里打开的文件，列隐藏时缓冲区还在。</sub>
+  <sub><code>Ctrl-G</code>：在会话目录上打开 Neovim——内置文件树、从树里打开的文件，列隐藏时缓冲区还在。</sub>
 </p>
 
-`Ctrl-D` 是在会话目录上打开编辑器，所以它同时也是文件树：内置的浏览器
+`Ctrl-G` 是在会话目录上打开编辑器，所以它同时也是文件树：内置的浏览器
 （`apps/cli/vendor/snacks.nvim`）替代了 netrw，选中文件就在同一列里、树的旁边打开。
 
 <p align="center">
@@ -125,9 +125,10 @@ hulala remote            # 列出 ~/.ssh/config 里的 alias
 | 按键 | 作用 |
 |---|---|
 | `Ctrl-D` | 会话栏：按一下把键盘交给它，再按一次收起，再按一次带着键盘打开（草稿留在原处） |
-| `Ctrl-F` | 对话栏：按一下把键盘交给它；在 composer 里按则收起对话（会话栏或侧栏会撑住画面） |
+| `/chat` | 在 composer 里收起对话栏。它没有自己的键——`Ctrl-F` 留给输入框的光标前移；回到对话栏用的是当前拥有键盘那块面板的键：在会话栏里按 `Ctrl-D`（把它收起），在某一列里按 `Esc` 或那一列的 `Ctrl-G` / `Ctrl-T` |
 | `Ctrl-T` | 内置终端列：按一下把键盘交给它，再按一次收起（shell 的作业继续跑） |
 | `Ctrl-G` | Neovim 列：按一下把键盘交给它，再按一次请 Neovim 退出（改动没保存会先问你） |
+| `Ctrl-;` / `Ctrl-'` | 把键盘在画出来的面板之间左移 / 右移一块——会话栏、对话栏、某一列——到头不绕回（需要 Kitty 键盘协议；没有协议时打出的是字符，上面那几把面板键才是通路） |
 | `Ctrl-Shift-G` | 只留 Neovim：收起会话栏和对话栏，编辑器列不动；再按一次恢复进入前的布局（需要 Kitty 键盘协议，或者用 `/nvim`） |
 | `Shift-Cmd-K` | 命令面板：每条命令做什么、快捷键是什么；在任何列里、对话收起时都能打开 |
 | `Ctrl-,` / `Ctrl-.` | 在任何焦点位置切到上一个 / 下一个会话（终端送不到逗号、句点的 Kitty 序列时用 `Ctrl-↑` / `Ctrl-↓`） |
@@ -175,11 +176,15 @@ Control 那几对在任何终端都送得到。
 
 ```json
 {
-  "panel.editor": ["ctrl+f"],
+  "panel.chat": ["ctrl+f"],
   "panel.rail": ["ctrl+y"],
   "panel.commands": ["shift+super+k", "f1"]
 }
 ```
+
+第一行是唯一值得解释的一次改绑：`panel.chat` 出厂就没有键（`Ctrl-F` 留给输入框的光标
+前移，从会话栏回到它靠 `Ctrl-;` / `Ctrl-'` 这把方向键），想要一个全局的对话键就在这里
+给它一个，代价是光标只能靠方向键移动。
 
 值是一组键名（和表里一样：`ctrl`、`alt`、`shift`、`super` 加一个字母，或 `escape`、
 `enter`、`tab`、`space`、`pageup`、`left`、`f1` 等）；表里印的写法也能直接抄，`Shift-Cmd-K`

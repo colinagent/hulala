@@ -55,9 +55,11 @@ export const HULALA_SHORTCUTS: readonly SkillShortcut[] = [
     description: 'open the next Session in the rail order',
   },
   { action: 'panel.rail', keys: 'Ctrl-D', description: 'go to the Session rail, or put it away' },
-  { action: 'panel.chat', keys: 'Ctrl-F', description: 'go to the conversation, or put it away' },
+  { action: 'panel.chat', keys: '', description: 'go to the conversation, or put it away (/chat; it has no key of its own, because Ctrl-F is the composer\'s forward-char)' },
   { action: 'panel.terminal', keys: 'Ctrl-T', description: 'go to the terminal column, or put it away' },
   { action: 'panel.editor', keys: 'Ctrl-G', description: 'go to the Neovim column, or put it away' },
+  { action: 'panel.focusLeft', keys: 'Ctrl-;', description: 'move the keyboard one panel left' },
+  { action: 'panel.focusRight', keys: "Ctrl-'", description: 'move the keyboard one panel right' },
   {
     action: 'panel.editorOnly',
     keys: 'Ctrl-Shift-G',
@@ -112,7 +114,7 @@ export const HULALA_COMMANDS: readonly SkillCommand[] = [
   },
   { name: 'nvim', usage: '/nvim', description: 'Neovim only: hide the rail and the conversation' },
   { name: 'rail', usage: '/rail', description: 'go to the Session rail, or put it away' },
-  { name: 'chat', usage: '/chat', description: 'go to the conversation, or put it away' },
+  { name: 'chat', usage: '/chat', description: 'put the conversation away (it has no key of its own)' },
   {
     name: 'commands',
     usage: '/commands (alias /palette)',

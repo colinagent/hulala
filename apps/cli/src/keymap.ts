@@ -5,11 +5,14 @@
  * never spells a key twice and the startup hints and `/help` can print the keys
  * that are actually in force. A terminal only reports what its keyboard encoding
  * allows, which is why the panel keys are single control letters (`Ctrl-D`,
- * `Ctrl-F`, `Ctrl-T`, `Ctrl-G`) that every terminal reports, and the Command
+ * `Ctrl-T`, `Ctrl-G`) that every terminal reports, and the Command
  * chords carry a second spelling where a Kitty-protocol terminal can deliver one.
- * `Ctrl-H` / `Ctrl-L` are not the frame's: `<C-h>` is the alternate backspace
- * every readline program honours, so the composer and a shell in a column keep
- * it. The two Session keys are the exception at
+ * `Ctrl-H`, `Ctrl-L` and `Ctrl-F` are not the frame's: `<C-h>` is the alternate
+ * backspace every readline program honours, so the composer and a shell in a
+ * column keep it; `Ctrl-L` repaints the program; and `Ctrl-F` is the
+ * `forward-char` of a readline prompt (pi-tui's own `tui.editor.cursorRight`) and
+ * Neovim's page-down, so the conversation has no key of its own and `/chat` is
+ * how it is put away. The two Session keys are the exception at
  * the front of their list: `Ctrl-,` / `Ctrl-.` are only distinct from the comma and
  * the period under that protocol, so the arrow pair behind them is what a legacy
  * terminal falls back to.
@@ -79,16 +82,35 @@ export const KEY_ACTIONS: readonly KeyActionDefinition[] = [
   // Ghostty's `jump_to_prompt`, still reports).
   { id: 'session.previous', defaults: ['ctrl+,', 'ctrl+up', 'shift+super+up', 'ctrl+shift+up'], label: 'keymap.action.sessionPrevious' },
   { id: 'session.next', defaults: ['ctrl+.', 'ctrl+down', 'shift+super+down', 'ctrl+shift+down'], label: 'keymap.action.sessionNext' },
-  // One key per panel, and each key is a cycle: a panel without the keyboard
-  // takes it, a panel with it goes away, and a panel that is away comes back with
-  // the keyboard on it. The keys are single control letters, so every terminal
-  // reports them — no Command chord and no Kitty report is needed to move
-  // between panels. `Ctrl-H` and `Ctrl-L` stay the bytes a program reads as
-  // backspace and redraw: the panel keys name a place, not a direction.
+  // Each key is a cycle: a panel without the keyboard takes it, a panel with it
+  // goes away, and a panel that is away comes back with the keyboard on it. The
+  // keys are single control letters, so every terminal reports them — no Command
+  // chord and no Kitty report is needed to move between panels. `Ctrl-H` and
+  // `Ctrl-L` stay the bytes a program reads as backspace and redraw: the panel
+  // keys name a place, not a direction.
+  //
+  // The conversation ships with no key at all. `Ctrl-F` is the one control letter
+  // a text surface cannot give up: it is `forward-char` in every readline prompt
+  // (pi-tui's `tui.editor.cursorRight` behind the composer), page-down in Neovim
+  // and `forward-char` again in a shell in the terminal column. Taking it away to
+  // hide the conversation meant a reader moving the caret watched the column
+  // disappear instead. So `/chat` (and a click on the conversation) is how the
+  // panel is put away, the other three keys put it back because a panel that
+  // hands the keyboard back always hands it to the composer, and a user who wants
+  // a global chat key can still bind one here.
   { id: 'panel.rail', defaults: ['ctrl+d'], label: 'keymap.action.rail' },
-  { id: 'panel.chat', defaults: ['ctrl+f'], label: 'keymap.action.chat' },
+  { id: 'panel.chat', defaults: [], label: 'keymap.action.chat' },
   { id: 'panel.terminal', defaults: ['ctrl+t'], label: 'keymap.action.terminal' },
   { id: 'panel.editor', defaults: ['ctrl+g'], label: 'keymap.action.editor' },
+  // The walk is the two keys right of the home row, punctuation with Control
+  // held: no C0 byte stands for either, so nothing in the composer, readline or
+  // Neovim is called `Ctrl-;` or `Ctrl-'` and the frame can take both. Under the
+  // Kitty report they arrive as `CSI 59;5u` / `CSI 39;5u`, next to the `Ctrl-,`
+  // and `Ctrl-.` pair the Session walk already uses; a terminal without the
+  // report never sends them at all and simply types the character, which is why
+  // the panel keys stay the fallback that needs no report.
+  { id: 'panel.focusLeft', defaults: ['ctrl+;'], label: 'keymap.action.focusLeft' },
+  { id: 'panel.focusRight', defaults: ["ctrl+'"], label: 'keymap.action.focusRight' },
   // "Just the editor" is the editor key with Shift held, so the letter still names
   // the column it leaves alone. `Ctrl-Shift-G` is a chord only a Kitty-protocol
   // terminal can report; `/nvim` is the equal that needs no keyboard report.
@@ -407,6 +429,20 @@ export function matchesAction(id: string, data: string): boolean {
  */
 export function actionKeys(id: string): readonly string[] {
   return active.bindings[id] ?? []
+}
+
+/**
+ * Whether an action ships without a key of its own.
+ *
+ * The difference matters in a hint column: an action the user emptied says
+ * "disabled", while one that never had a key (`panel.chat`, whose `Ctrl-F`
+ * belongs to the composer) says there is no key rather than claiming to have
+ * been turned off.
+ * @param id - an action id from `KEY_ACTIONS`.
+ * @returns true when its defaults are empty.
+ */
+export function shipsUnbound(id: string): boolean {
+  return (DEFAULT_BINDINGS[id]?.length ?? 0) === 0
 }
 
 /**

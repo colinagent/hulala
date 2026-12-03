@@ -14,7 +14,7 @@
  */
 import type { Component } from '@earendil-works/pi-tui'
 import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui'
-import { actionHint } from '../../../keymap.js'
+import { actionHint, shipsUnbound } from '../../../keymap.js'
 import { catalogEntry, type CatalogEntry } from '../../commandCatalog.js'
 import { t } from '../../i18n/index.js'
 import { buildStyles } from '../theme.js'
@@ -40,9 +40,10 @@ interface KeyLabels {
   readonly expand: string
   readonly thinking: string
   readonly rail: string
-  readonly chat: string
   readonly terminal: string
   readonly editor: string
+  readonly focusLeft: string
+  readonly focusRight: string
   readonly editorOnly: string
   readonly commands: string
   readonly sessionPrevious: string
@@ -60,9 +61,10 @@ function keyLabels(): KeyLabels {
     expand: actionHint('app.expand'),
     thinking: actionHint('app.thinking'),
     rail: actionHint('panel.rail'),
-    chat: actionHint('panel.chat'),
     terminal: actionHint('panel.terminal'),
     editor: actionHint('panel.editor'),
+    focusLeft: actionHint('panel.focusLeft'),
+    focusRight: actionHint('panel.focusRight'),
     editorOnly: actionHint('panel.editorOnly'),
     commands: actionHint('panel.commands'),
     sessionPrevious: actionHint('session.previous'),
@@ -82,11 +84,13 @@ function usageOf(entry: CatalogEntry): string {
  *
  * A command whose action the user disabled says so instead of leaving a blank
  * cell, which would read as "this command has no shortcut" rather than "you turned
- * it off". A command that never had one (`/status`) leaves the cell empty.
+ * it off". An action that ships without a key (`/chat`) has nothing to say and
+ * leaves the cell empty, and a command that never had one (`/status`) does too.
  */
 function hintOf(entry: CatalogEntry): string {
   if (entry.hint !== '') return entry.hint
-  return entry.action === undefined ? '' : t('keymap.none')
+  if (entry.action === undefined || shipsUnbound(entry.action)) return ''
+  return t('keymap.none')
 }
 
 /**
@@ -153,9 +157,10 @@ export class HelpOverlay implements Component {
       t('help.key.exit', { cancel: keys.cancel, quit: keys.quit, redraw: keys.redraw, expand: keys.expand }),
       t('help.key.columns', {
         rail: keys.rail,
-        chat: keys.chat,
         terminal: keys.terminal,
         editor: keys.editor,
+        focusLeft: keys.focusLeft,
+        focusRight: keys.focusRight,
         editorOnly: keys.editorOnly,
         dividerLeft: keys.dividerLeft,
         dividerRight: keys.dividerRight,

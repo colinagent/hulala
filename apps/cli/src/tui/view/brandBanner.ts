@@ -87,7 +87,7 @@ export function brandBannerLines(width: number): string[] {
     ? [
         line(hint('/', t('banner.commands')), hint('!', t('banner.bash')), action('app.interrupt', t('banner.interrupt')), action('app.cancel', t('banner.clearExit'))),
         line(action('panel.rail', t('banner.sessions')), action('panel.terminal', t('banner.terminal')), action('panel.editor', t('banner.editor'))),
-        line(action('panel.chat', t('banner.chat')), action('panel.commands', t('banner.commands')), hint('/help', t('banner.more'))),
+        line(hint('/chat', t('banner.chat')), action('panel.commands', t('banner.commands')), hint('/help', t('banner.more'))),
       ]
     : [line(hint('/', t('banner.commands')), action('app.interrupt', t('banner.interrupt')), action('panel.terminal', t('banner.terminal')))]
   const text = new Text([`${styles.bold('hulala')} ${styles.dim(`v${VERSION}`)}`, ...hints].join('\n'))

@@ -45,11 +45,22 @@ const SESSION_PREVIOUS_LEGACY = '\u001b[1;6A' // Ctrl-Shift-Up
 /** `Ctrl-.` / `Ctrl-,`: the walk on two adjacent keys, as the Kitty report sends them. */
 const SESSION_NEXT_FAST = '\u001b[46;5u' // Ctrl-.
 const SESSION_PREVIOUS_FAST = '\u001b[44;5u' // Ctrl-,
-/** The four panel keys, as a legacy terminal sends them: one control letter each. */
+/** The panel keys, as a legacy terminal sends them: one control letter each. */
 const CTRL_D = '\u0004' // Session rail
-const CTRL_F = '\u0006' // conversation
 const CTRL_T = '\u0014' // terminal column
 const CTRL_G = '\u0007' // Neovim column
+/**
+ * `Ctrl-F` is nobody's panel key: it is the composer's `forward-char` and, in a
+ * column, the program's own byte. `/chat` is how the conversation goes away.
+ */
+const CTRL_F = '\u0006'
+/**
+ * The focus walk, as a Kitty-protocol terminal reports the two chords: `CSI
+ * 59;5u` is `Ctrl-;`, `CSI 39;5u` is `Ctrl-'`. A legacy terminal has no byte for
+ * either, so it types the character and the panel keys stay the way across.
+ */
+const FOCUS_LEFT = '\u001b[59;5u' // Ctrl-;
+const FOCUS_RIGHT = '\u001b[39;5u' // Ctrl-'
 
 interface FakeBackend {
   backend: TerminalBackend
@@ -698,6 +709,84 @@ test('TTY mode cancels the running turn on Escape', async () => {
   await expect(run).resolves.toBe(0)
 })
 
+test('Ctrl-F moves the caret in the composer instead of hiding the conversation', async () => {
+  const fake = fakeBackend()
+  const tty = startTty(fake)
+  await waitFor(() => plain(tty.painted()).includes('history answer'), 'transcript')
+  // `Ctrl-A` is line start and `Ctrl-F` is `forward-char`, the way every readline
+  // prompt moves: the caret walks over the draft and the next character lands in
+  // the middle of the word instead of the conversation disappearing.
+  tty.input.write('ac\u0001\u0006b\r')
+  await waitFor(() => fake.prompts.length === 1, 'the draft with the caret moved')
+  expect(fake.prompts).toEqual(['abc'])
+  // The conversation never left the frame: the draft was sent from it.
+  expect(plain(tty.painted())).toContain('history answer')
+  tty.input.write('/quit\r')
+  await expect(tty.run).resolves.toBe(0)
+})
+
+test('Ctrl-; and Ctrl-\' walk the painted panels and clamp at the ends', async () => {
+  const fake = fakeBackend()
+  const tty = startTty(fake)
+  await waitFor(() => plain(tty.painted()).includes('history answer'), 'transcript')
+  // Right with nothing painted beside the conversation: the walk clamps instead
+  // of starting a column, so the composer simply keeps the keys.
+  tty.input.write(FOCUS_RIGHT)
+  await new Promise(resolve => setTimeout(resolve, 80))
+  tty.input.write('clamped\r')
+  await waitFor(() => fake.prompts.includes('clamped'), 'the walk did not open a column')
+  // Left is the rail; the filter box proves which panel holds the keyboard.
+  tty.input.write(FOCUS_LEFT)
+  await new Promise(resolve => setTimeout(resolve, 120))
+  tty.input.write('/')
+  await new Promise(resolve => setTimeout(resolve, 80))
+  tty.input.write('zz')
+  await waitFor(() => plain(tty.painted()).includes('> zz'), 'the rail holds the keyboard')
+  expect(fake.prompts).toEqual(['clamped'])
+  // One press right is the conversation, without touching the rail: this is the
+  // hop the conversation lost with `Ctrl-F`.
+  tty.input.write('\u001b') // clear the filter first
+  await new Promise(resolve => setTimeout(resolve, 80))
+  tty.input.write(FOCUS_RIGHT)
+  await new Promise(resolve => setTimeout(resolve, 120))
+  tty.input.write('walked\r')
+  await waitFor(() => fake.prompts.includes('walked'), 'the walk came back to the composer')
+  expect(plain(tty.painted())).toContain('+ new session')
+  tty.input.write('/quit\r')
+  await expect(tty.run).resolves.toBe(0)
+})
+
+test('the walk reaches a painted column and brings a hidden conversation back', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'hulala-walk-'))
+  const fake = fakeBackend(home)
+  const editor = fakeEditor({ clean: true })
+  const tty = startPtyTty(home, fake, { editor })
+  await waitFor(() => tty.painted().includes('history answer'), 'transcript')
+  tty.input.write(CTRL_G) // the Neovim column opens with the keyboard
+  await waitFor(() => editor.spawned(), 'editor column')
+  tty.input.write(FOCUS_LEFT) // left: the conversation
+  await new Promise(resolve => setTimeout(resolve, 80))
+  tty.input.write('mid\r')
+  await waitFor(() => fake.prompts.includes('mid'), 'the conversation took the keyboard')
+  tty.input.write(FOCUS_RIGHT) // right: the column again, nothing was closed
+  await new Promise(resolve => setTimeout(resolve, 80))
+  tty.input.write('y')
+  await waitFor(() => editor.writes().includes('y'), 'the walk reached the column')
+  // The conversation goes away with `/chat`; the walk is the keyboard way back
+  // while the rail stays painted.
+  tty.input.write(FOCUS_LEFT)
+  await new Promise(resolve => setTimeout(resolve, 80))
+  const mark = tty.painted().length
+  tty.input.write('/chat\r')
+  await waitFor(() => !plain(tty.painted().slice(mark)).includes('history answer'), 'conversation hidden')
+  tty.input.write(FOCUS_RIGHT)
+  await waitFor(() => plain(tty.painted().slice(mark)).includes('history answer'), 'the walk brought it back')
+  tty.input.write('restored\r')
+  await waitFor(() => fake.prompts.includes('restored'), 'the composer has the keys again')
+  tty.input.write('\u0011')
+  await expect(tty.run).resolves.toBe(0)
+})
+
 test('Ctrl-D takes the keyboard to the rail instead of cancelling the turn', async () => {
   const fake = fakeBackend()
   const tty = startTty(fake)
@@ -756,7 +845,7 @@ test('Ctrl-H deletes in the rail filter as well, in both encodings', async () =>
   expect(plain(tty.painted().slice(mark))).not.toContain('abcz')
   tty.input.write('\u001b') // clear the query
   await new Promise(resolve => setTimeout(resolve, 80))
-  tty.input.write(CTRL_F) // and leave the rail for the composer
+  tty.input.write(CTRL_D) // and put the rail away: the composer takes the keyboard
   await new Promise(resolve => setTimeout(resolve, 80))
   tty.input.write('/quit\r')
   await expect(tty.run).resolves.toBe(0)
@@ -770,7 +859,7 @@ test('Ctrl-G returns to the editor column without closing it', async () => {
   await waitFor(() => tty.painted().includes('history answer'), 'transcript')
   tty.input.write(CTRL_G) // Ctrl-G: the editor column takes the keyboard
   await waitFor(() => editor.spawned(), 'editor column')
-  tty.input.write(CTRL_F) // Ctrl-F: back to the conversation, the column stays painted
+  tty.input.write('\u001b') // Esc: back to the conversation, the column stays painted
   await new Promise(resolve => setTimeout(resolve, 120))
   tty.input.write('draft')
   await waitFor(() => tty.painted().includes('draft'), 'the composer has the keyboard')
@@ -809,7 +898,7 @@ test('Ctrl-S stays Neovim’s own key, and Ctrl-D still takes the rail', async (
   await expect(tty.run).resolves.toBe(0)
 })
 
-test('Ctrl-F leaves a column that is keeping the Esc key', async () => {
+test('Ctrl-F stays Neovim’s while a column keeps the Esc key, and Ctrl-G leaves', async () => {
   const home = mkdtempSync(join(tmpdir(), 'hulala-insert-leave-'))
   const fake = fakeBackend(home)
   const editor = fakeEditor({ clean: true })
@@ -822,18 +911,21 @@ test('Ctrl-F leaves a column that is keeping the Esc key', async () => {
   await new Promise(resolve => setTimeout(resolve, 60))
   tty.input.write('\u001b')
   await waitFor(() => editor.writes().includes('<Esc>'), 'insert mode keeps Escape')
-  // ...while a panel key is never the program's: it takes the keyboard away.
+  // ...and `Ctrl-F` is the program's too: it is page-down here, not a panel key.
   tty.input.write(CTRL_F)
-  await new Promise(resolve => setTimeout(resolve, 80))
+  await waitFor(() => editor.writes().includes('<C-f>'), 'Ctrl-F reaches Neovim')
+  expect(plain(tty.painted())).toContain('history answer')
+  // A panel key is never the program's, though: it takes the keyboard away. The
+  // column is clean, so `Ctrl-G` closes it and the composer comes back.
+  tty.input.write(CTRL_G)
+  await new Promise(resolve => setTimeout(resolve, 200))
   tty.input.write('from-composer\r')
   await waitFor(() => fake.prompts.includes('from-composer'), 'the composer has the keyboard')
-  tty.input.write(CTRL_G) // and close the column; Neovim is clean, so it leaves
-  await new Promise(resolve => setTimeout(resolve, 200))
   tty.input.write('\u0011')
   await expect(tty.run).resolves.toBe(0)
 })
 
-test('Ctrl-F leaves the rail while the filter box has the keyboard', async () => {
+test('Ctrl-D leaves the rail while the filter box has the keyboard', async () => {
   const fake = fakeBackend()
   const tty = startTty(fake)
   await waitFor(() => plain(tty.painted()).includes('history answer'), 'transcript')
@@ -843,9 +935,9 @@ test('Ctrl-F leaves the rail while the filter box has the keyboard', async () =>
   await new Promise(resolve => setTimeout(resolve, 80))
   tty.input.write('abc')
   await new Promise(resolve => setTimeout(resolve, 80))
-  // The filter box owns `Esc` (to clear the query), not the panel key: the
-  // conversation takes the keyboard with the filter still open.
-  tty.input.write(CTRL_F)
+  // The filter box owns `Esc` (to clear the query), not the rail key: putting the
+  // rail away hands the keyboard to the composer with the filter still open.
+  tty.input.write(CTRL_D)
   await new Promise(resolve => setTimeout(resolve, 80))
   tty.input.write('typed-after\r')
   await waitFor(() => fake.prompts.includes('typed-after'), 'the composer has the keyboard')
@@ -1094,33 +1186,35 @@ test('Ctrl-D takes the keyboard from the editor column to the rail', async () =>
   expect(editor.writes()).toContain(':qa')
 })
 
-test('Ctrl-F puts the conversation away beside the rail, and brings the draft back', async () => {
+test('/chat puts the conversation away beside the rail, and the rail key brings it back', async () => {
   const fake = fakeBackend()
   const tty = startTty(fake)
   await waitFor(() => tty.painted().includes('history answer'), 'transcript')
-  tty.input.write('draft kept')
-  await new Promise(resolve => setTimeout(resolve, 60))
   const mark = tty.painted().length
-  tty.input.write(CTRL_F) // Ctrl-F: hide the conversation, keyboard lands on the rail
+  // `/chat` is the conversation's only way out: `Ctrl-F` is the composer's
+  // forward-char and never a panel key.
+  tty.input.write('/chat\r')
   await waitFor(() => !plain(tty.painted().slice(mark)).includes('history answer'), 'conversation hidden')
   // The keyboard moved onto the rail, whose rows now fill the frame.
   await waitFor(() => plain(tty.painted().slice(mark)).includes('+ new session'), 'rail keeps the frame')
-  tty.input.write(CTRL_F) // Ctrl-F again: the conversation and its composer return
+  // The rail is the only panel drawn and it can still be put away: the
+  // conversation is what the frame falls back to.
+  tty.input.write(CTRL_D)
   await waitFor(() => plain(tty.painted().slice(mark)).includes('❯'), 'composer restored')
-  tty.input.write('\r')
-  await waitFor(() => fake.prompts.includes('draft kept'), 'the draft survived the round trip')
+  tty.input.write('home again\r')
+  await waitFor(() => fake.prompts.includes('home again'), 'the composer takes input')
   tty.input.write('/quit\r')
   await expect(tty.run).resolves.toBe(0)
 })
 
-test('Ctrl-F refuses to hide the last panel on screen', async () => {
+test('/chat refuses to hide the last panel on screen', async () => {
   // 40 columns cannot hold the rail beside the conversation and no editor is
   // open, so there is nothing to hide the conversation behind.
   const fake = fakeBackend()
   const tty = startTty(fake, 40)
   await waitFor(() => tty.painted().includes('history answer'), 'transcript')
   const mark = tty.painted().length
-  tty.input.write(CTRL_F)
+  tty.input.write('/chat\r')
   await waitFor(() => plain(tty.painted().slice(mark)).includes('last panel'), 'refusal notice')
   tty.input.write('still-home\r')
   await waitFor(() => fake.prompts.includes('still-home'), 'the composer kept the keyboard')
@@ -1128,34 +1222,28 @@ test('Ctrl-F refuses to hide the last panel on screen', async () => {
   await expect(tty.run).resolves.toBe(0)
 })
 
-test('the rail cannot be put away when it is the last panel left', async () => {
+test('the rail can be put away when it is the last panel left: the conversation comes back', async () => {
   const fake = fakeBackend()
   const tty = startTty(fake)
   await waitFor(() => plain(tty.painted()).includes('history answer'), 'transcript')
   // The conversation goes first, so the rail is what keeps the frame.
   const chatMark = tty.painted().length
-  tty.input.write(CTRL_F)
+  tty.input.write('/chat\r')
   await waitFor(() => !plain(tty.painted().slice(chatMark)).includes('history answer'), 'conversation hidden')
-  // The rail is the only panel left: its key refuses instead of leaving a blank
-  // window. Nothing is painted here — the notice belongs to the transcript, which
-  // is away — so the proof is that no panel state changed.
+  // The rail is the only panel drawn, and it can still be put away: the frame
+  // falls back to the hidden conversation instead of becoming blank, so there is
+  // no refusal and no bell to ring.
   const mark = tty.painted().length
   tty.input.write(CTRL_D)
-  await new Promise(resolve => setTimeout(resolve, 150))
-  expect(plain(tty.painted().slice(mark))).not.toContain('history answer')
-  // The notice has no surface to be read on while the conversation is away, so
-  // the refusal also rings the bell.
-  expect(tty.painted().slice(mark)).toContain('\u0007')
-  // Asking for the conversation brings it back with the keyboard — only the rail
-  // holding it takes that branch — and shows the refusal that was recorded.
-  tty.input.write(CTRL_F)
-  await waitFor(() => plain(tty.painted()).includes('❯'), 'conversation restored')
-  await waitFor(() => plain(tty.painted()).includes('last panel'), 'the refusal is in the transcript')
+  await waitFor(() => plain(tty.painted()).includes('history answer'), 'conversation restored')
+  await waitFor(() => plain(tty.painted().slice(mark)).includes('❯'), 'the composer takes the keyboard')
+  tty.input.write('still-home\r')
+  await waitFor(() => fake.prompts.includes('still-home'), 'the composer kept the keyboard')
   tty.input.write('/quit\r')
   await expect(tty.run).resolves.toBe(0)
 })
 
-test('a column cannot be put away when it is the last panel left', async () => {
+test('a column can be put away when it is the last panel left: the conversation comes back', async () => {
   const home = mkdtempSync(join(tmpdir(), 'hulala-last-panel-'))
   const fake = fakeBackend(home)
   const editor = fakeEditor({ clean: true })
@@ -1169,27 +1257,20 @@ test('a column cannot be put away when it is the last panel left', async () => {
   tty.input.write(CTRL_D) // ...and is put away: conversation + column remain
   await waitFor(() => !plain(tty.painted().slice(railMark)).includes('+ new session'), 'rail hidden')
   const chatMark = tty.painted().length
-  tty.input.write(CTRL_F) // the conversation goes: the column is alone
+  tty.input.write('/chat\r') // the conversation goes: the column is alone
   await waitFor(() => !plain(tty.painted().slice(chatMark)).includes('history answer'), 'conversation hidden')
-  // The column is the last panel, so its key refuses instead of leaving a blank
-  // window with a live Agent behind it.
-  tty.input.write(CTRL_G)
-  await new Promise(resolve => setTimeout(resolve, 150))
-  expect(editor.writes()).not.toContain(':qa')
-  expect(plain(tty.painted().slice(chatMark))).not.toContain('history answer')
-  // With the conversation back, the refusal is readable and the column can close.
-  tty.input.write(CTRL_F)
-  await waitFor(() => plain(tty.painted().slice(chatMark)).includes('❯'), 'conversation restored')
-  await waitFor(() => plain(tty.painted()).includes('last panel'), 'the refusal is in the transcript')
-  tty.input.write(CTRL_G) // focus the painted column
-  await new Promise(resolve => setTimeout(resolve, 120))
-  tty.input.write(CTRL_G) // and close it
-  await waitFor(() => editor.writes().includes(':qa'), 'the column closes once it is not alone')
+  // The column is the last panel drawn, and closing it is allowed: the frame
+  // falls back to the hidden conversation rather than becoming blank.
+  tty.input.write(CTRL_G) // close it; Neovim is clean, so it leaves at once
+  await waitFor(() => editor.writes().includes(':qa'), 'the column closes')
+  await waitFor(() => plain(tty.painted().slice(chatMark)).includes('history answer'), 'conversation restored')
+  tty.input.write('column-gone\r')
+  await waitFor(() => fake.prompts.includes('column-gone'), 'the composer has the keyboard again')
   tty.input.write('\u0011')
   await expect(tty.run).resolves.toBe(0)
 })
 
-test('Ctrl-F comes back from the editor, and closing the editor brings the conversation back', async () => {
+test('Esc comes back from the editor, and closing the editor brings the conversation back', async () => {
   const home = mkdtempSync(join(tmpdir(), 'hulala-chat-toggle-'))
   const fake = fakeBackend(home)
   const editor = fakeEditor({ clean: true })
@@ -1199,23 +1280,25 @@ test('Ctrl-F comes back from the editor, and closing the editor brings the conve
   await waitFor(() => editor.spawned(), 'editor column')
   tty.input.write('x')
   await waitFor(() => editor.writes().includes('x'), 'keys reach nvim')
-  // The conversation is painted beside the column without the keyboard: its key
-  // takes the keyboard back, and the column stays open.
-  tty.input.write(CTRL_F)
-  await waitFor(() => tty.painted().includes('❯'), 'composer restored')
+  // The conversation is painted beside the column without the keyboard: `Esc`
+  // takes the keyboard back, and the column stays open. The wait is the escape
+  // timeout's: a byte inside that window would make the chord an Alt key.
+  tty.input.write('\u001b')
+  await new Promise(resolve => setTimeout(resolve, 80))
   tty.input.write('back-home\r')
   await waitFor(() => fake.prompts.includes('back-home'), 'composer takes input again')
 
-  // From the composer the same key puts the conversation away: the rail keeps the
+  // From the composer `/chat` puts the conversation away: the rail keeps the
   // frame and takes the keyboard.
   const closeMark = tty.painted().length
-  tty.input.write(CTRL_F)
+  tty.input.write('/chat\r')
   await waitFor(() => !plain(tty.painted().slice(closeMark)).includes('history answer'), 'conversation hidden')
   // The editor is still painted; closing it hands the keyboard to the
   // conversation, never to nothing.
   tty.input.write(CTRL_G)
   await new Promise(resolve => setTimeout(resolve, 120))
   tty.input.write(CTRL_G) // Ctrl-G: close the editor; it is clean
+  await new Promise(resolve => setTimeout(resolve, 120))
   await waitFor(() => plain(tty.painted().slice(closeMark)).includes('❯'), 'conversation back after close')
   tty.input.write('after-close\r')
   await waitFor(() => fake.prompts.includes('after-close'), 'composer focus after closing the editor')
@@ -1225,14 +1308,14 @@ test('Ctrl-F comes back from the editor, and closing the editor brings the conve
   expect(editor.writes()).toContain(':qa')
 })
 
-test('Ctrl-F leaves the rail and brings a hidden conversation back', async () => {
+test('Ctrl-D leaves the rail and brings a hidden conversation back', async () => {
   const fake = fakeBackend()
   const tty = startTty(fake)
   await waitFor(() => tty.painted().includes('history answer'), 'transcript')
   const mark = tty.painted().length
-  tty.input.write(CTRL_F) // hide: the keyboard lands on the rail
+  tty.input.write('/chat\r') // hide: the keyboard lands on the rail
   await waitFor(() => !plain(tty.painted().slice(mark)).includes('history answer'), 'conversation hidden')
-  tty.input.write(CTRL_F) // the conversation takes the keyboard back, so the composer comes with it
+  tty.input.write(CTRL_D) // the rail goes, and the conversation comes back with the composer
   await waitFor(() => plain(tty.painted().slice(mark)).includes('❯'), 'composer restored')
   tty.input.write('composer-return\r')
   await waitFor(() => fake.prompts.includes('composer-return'), 'composer takes input')
@@ -1261,7 +1344,7 @@ test('a composer draft survives moving into the rail and back', async () => {
   // the conversation takes the keyboard back.
   input.write('\u001b')
   await new Promise(resolve => setTimeout(resolve, 80))
-  input.write(CTRL_F)
+  input.write(CTRL_D) // the rail goes, and the composer has the draft back
   await new Promise(resolve => setTimeout(resolve, 80))
   input.write('\r')
   await waitFor(() => fake.prompts.includes('draft text'), 'draft submit')
@@ -2321,7 +2404,7 @@ test('a question that arrives over a picker floats, so the picker keeps the dock
 })
 
 test('a question on a frame with no composer floats above it, so it cannot be missed', async () => {
-  // `Ctrl-F` puts the conversation away; the Session rail takes the keyboard and
+  // `/chat` puts the conversation away; the Session rail takes the keyboard and
   // the dock leaves the frame with it. A blocking question still has to be
   // answerable, so the card falls back to the overlay.
   const trace = debugTrace('hulala-no-dock-')
@@ -2329,7 +2412,7 @@ test('a question on a frame with no composer floats above it, so it cannot be mi
   const tty = startTty(fake)
   await waitFor(() => plain(tty.painted()).includes('history answer'), 'transcript')
   const hiddenAt = tty.painted().length
-  tty.input.write(CTRL_F)
+  tty.input.write('/chat\r')
   await waitFor(() => !plain(tty.painted().slice(hiddenAt)).includes('history answer'), 'conversation hidden')
   const openedAt = trace().length
   const pending = fake.ask({
@@ -2341,9 +2424,9 @@ test('a question on a frame with no composer floats above it, so it cannot be mi
   tty.input.write('\r')
   await expect(pending).resolves.toEqual({ answers: [{ id: 'q1', selected: ['Postgres'] }] })
   // The rail held the keyboard before the card and holds it again after it, so
-  // the panel key — not a filter character — brings the composer back.
+  // the rail key — not a filter character — brings the composer back.
   const backAt = tty.painted().length
-  tty.input.write(CTRL_F)
+  tty.input.write(CTRL_D)
   await waitFor(() => plain(tty.painted().slice(backAt)).includes('history answer'), 'the conversation back')
   tty.input.write('/quit\r')
   await expect(tty.run).resolves.toBe(0)
@@ -2377,10 +2460,10 @@ test('typing and pasting reach the dialog, never a panel behind it', async () =>
 
   tty.input.write('f')
   await expect(pending).resolves.toBe('allowed-once')
-  // Answering it gives the keyboard back where it was: the rail. Leave it with
-  // the panel key, then quit from the composer.
+  // Answering it gives the keyboard back where it was: the rail. Put it away,
+  // then quit from the composer.
   await new Promise(resolve => setTimeout(resolve, 60))
-  tty.input.write(CTRL_F)
+  tty.input.write(CTRL_D)
   await new Promise(resolve => setTimeout(resolve, 60))
   tty.input.write('/quit\r')
   await expect(tty.run).resolves.toBe(0)
@@ -3668,12 +3751,12 @@ test('/chat and /nvim are the fallbacks for the conversation and the editor', as
   const tty = startPtyTty(home, fake, { editor })
   await waitFor(() => plain(tty.painted()).includes('history answer'), 'transcript')
   const mark = tty.painted().length
-  // `/chat` is the hide half of `Ctrl-F`, submitted from the composer: the rail
-  // keeps the frame and takes the keyboard.
+  // `/chat` is the only way to put the conversation away: the rail keeps the
+  // frame and takes the keyboard.
   tty.input.write('/chat\r')
   await waitFor(() => !plain(tty.painted().slice(mark)).includes('history answer'), 'conversation hidden')
-  // The conversation takes the keyboard back, and with it the composer it owns.
-  tty.input.write(CTRL_F)
+  // The rail goes, and the conversation takes the keyboard back with the composer.
+  tty.input.write(CTRL_D)
   await waitFor(() => plain(tty.painted().slice(mark)).includes('❯'), 'composer restored')
   const nvimMark = tty.painted().length
   tty.input.write('/nvim\r')

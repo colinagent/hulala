@@ -12,12 +12,15 @@
  * this pipeline answers to are the ones in `config/keybindings.json`, and the
  * startup hints and `/help` print those same bindings.
  *
- * The four panel keys — `Ctrl-D` (Session rail), `Ctrl-F` (conversation),
- * `Ctrl-T` (terminal column) and `Ctrl-G` (Neovim column) — answer from wherever
- * the keyboard is, a focused column included. Each one is a cycle owned by the
- * command surface (`commands.focusPanel`): a panel without the keyboard takes
- * it, a panel with it is put away, and a panel that is away comes back with the
- * keyboard on it. Because they are single control letters, no Command chord and
+ * The panel keys — `Ctrl-D` (Session rail), `Ctrl-T` (terminal column) and
+ * `Ctrl-G` (Neovim column) — answer from wherever the keyboard is, a focused
+ * column included. Each one is a cycle owned by the command surface
+ * (`commands.focusPanel`): a panel without the keyboard takes it, a panel with it
+ * is put away, and a panel that is away comes back with the keyboard on it. The
+ * conversation is the one panel with no chord: `Ctrl-F` is the composer's
+ * forward-char (pi-tui's `tui.editor.cursorRight`) and a column program's own
+ * byte, so `/chat` is what puts the conversation away. Because the keys are
+ * single control letters, no Command chord and
  * no Kitty report is needed to move between panels; `Ctrl-H` stays a text
  * surface's backspace (the listener projects both of its encodings onto the
  * Backspace byte) and `Ctrl-L` stays Neovim's redraw.
@@ -223,7 +226,7 @@ export function apply(ctx: Context, config: InputPluginConfig): void {
     // column is not the program, though — it owns the keyboard and its search box
     // deletes like every other — so the check is the pair. And a user who bound
     // `Ctrl-H` to an action keeps that action: the frame no longer binds the chord
-    // itself (the panels are `Ctrl-D`, `Ctrl-F`, `Ctrl-T` and `Ctrl-G`), but the
+    // itself (the panels are `Ctrl-D`, `Ctrl-T` and `Ctrl-G`), but the
     // file is still the user's to change.
     const columnReadsTheKey = panes.focused && overlays.open === 0
     if (!columnReadsTheKey && !isKeyRelease(data) && isCtrlH(data)
@@ -261,7 +264,7 @@ export function apply(ctx: Context, config: InputPluginConfig): void {
       return { consume: true }
     }
 
-    // The four panel keys, from wherever the keyboard is — the rail, a focused
+    // The panel keys, from wherever the keyboard is — the rail, a focused
     // column, the composer, a dialog that is not up. Each is a cycle with one
     // owner (`commands.focusPanel`), so no branch below has to know which panel
     // is painted or which one the key should take the keyboard from.
@@ -270,6 +273,15 @@ export function apply(ctx: Context, config: InputPluginConfig): void {
       // A terminal that reports event types sends the release too: the press
       // already moved the keyboard, so the release is only swallowed.
       if (!isKeyRelease(data)) commands.focusPanel(panel)
+      return { consume: true }
+    }
+
+    // The walk, beside the keys that name a place: `Ctrl-;` left, `Ctrl-'` right,
+    // one painted panel per press and no wrap (`commands.focusStep`). Both
+    // spellings only exist under the Kitty report, so a terminal without it types
+    // the character instead and the panel keys above remain the way across.
+    if (matchesAction('panel.focusLeft', data) || matchesAction('panel.focusRight', data)) {
+      if (!isKeyRelease(data)) commands.focusStep(matchesAction('panel.focusLeft', data) ? -1 : 1)
       return { consume: true }
     }
 
@@ -327,7 +339,8 @@ export function apply(ctx: Context, config: InputPluginConfig): void {
         if (isKeyRelease(data)) return { consume: true }
         // The filter box is nested inside the rail: its Esc clears the query.
         // Outside it Esc is swallowed: this panel has nothing to interrupt, and
-        // `Esc` is not a way out of a panel — `Ctrl-F` and `Ctrl-D` are.
+        // `Esc` is not a way out of a panel — `Ctrl-D` is, by putting the rail
+        // away and handing the keyboard back to the composer.
         if (rails.filterFocused) {
           rails.handleInput(data)
           // Consuming input skips pi-tui's own "dispatch + repaint" step, so the

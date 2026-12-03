@@ -37,9 +37,15 @@ describe('defaults', () => {
       // gesture, so a fifth way to reach a panel would only be another way to
       // forget which one is current.
       expect(keymap.bindings['panel.rail']).toEqual(['ctrl+d'])
-      expect(keymap.bindings['panel.chat']).toEqual(['ctrl+f'])
+      // The conversation ships without one: `Ctrl-F` is the composer's
+      // forward-char, so `/chat` is what puts the conversation away.
+      expect(keymap.bindings['panel.chat']).toEqual([])
       expect(keymap.bindings['panel.terminal']).toEqual(['ctrl+t'])
       expect(keymap.bindings['panel.editor']).toEqual(['ctrl+g'])
+      // The walk is punctuation with Control: no readline or Neovim key is called
+      // `Ctrl-;` or `Ctrl-'`, so the frame can take both.
+      expect(keymap.bindings['panel.focusLeft']).toEqual(['ctrl+;'])
+      expect(keymap.bindings['panel.focusRight']).toEqual(["ctrl+'"])
       expect(keymap.bindings['panel.editorOnly']).toEqual(['ctrl+shift+g'])
       // `Ctrl-I` is the `Tab` byte, so it can never name a layout mode.
       expect(Object.values(keymap.bindings).flat()).not.toContain('ctrl+i')
@@ -49,6 +55,9 @@ describe('defaults', () => {
       // (`tui/plugins/input.ts`).
       expect(Object.values(keymap.bindings).flat()).not.toContain('ctrl+h')
       expect(Object.values(keymap.bindings).flat()).not.toContain('ctrl+l')
+      // `Ctrl-F` is the composer's forward-char (pi-tui's `tui.editor.cursorRight`)
+      // and a column program's own byte: the frame never takes it.
+      expect(Object.values(keymap.bindings).flat()).not.toContain('ctrl+f')
       expect(keymap.bindings['session.previous']).toEqual(['ctrl+,', 'ctrl+up', 'shift+super+up', 'ctrl+shift+up'])
       expect(keymap.bindings['session.next']).toEqual(['ctrl+.', 'ctrl+down', 'shift+super+down', 'ctrl+shift+down'])
       // The repair key gave up the plain control byte the move used to take.
@@ -62,11 +71,25 @@ describe('defaults', () => {
     }
   })
 
-  test('Ctrl-F is the conversation’s, and the composer lost its forward-char', () => {
+  test('Ctrl-F stays the composer’s, and the conversation has no key', () => {
     const keymap = parseKeymap({})
-    expect(keymap.bindings['panel.chat']).toEqual(['ctrl+f'])
-    // No other action may share it: one panel key, one owner.
-    expect(Object.values(keymap.bindings).flat().filter(key => key === 'ctrl+f')).toEqual(['ctrl+f'])
+    expect(keymap.bindings['panel.chat']).toEqual([])
+    // The action survives — `/chat`, a click and a user's own binding all reach
+    // it — but nothing in the frame answers the composer's forward-char.
+    expect(Object.values(keymap.bindings).flat()).not.toContain('ctrl+f')
+    // A user who wants a global chat key still gets one, and only that key.
+    expect(parseKeymap({ 'panel.chat': ['ctrl+f'] }).bindings['panel.chat']).toEqual(['ctrl+f'])
+  })
+
+  test('the walk answers to the reported chord, never to the typed character', () => {
+    setActiveKeymap(parseKeymap({}))
+    // `CSI 59;5u` / `CSI 39;5u`: what a Kitty-protocol terminal reports.
+    expect(matchesAction('panel.focusLeft', '\u001b[59;5u')).toBe(true)
+    expect(matchesAction('panel.focusRight', '\u001b[39;5u')).toBe(true)
+    // A terminal without the report has no byte for either chord, so the reader
+    // gets the character instead of a focus move — never the wrong action.
+    expect(matchesAction('panel.focusLeft', ';')).toBe(false)
+    expect(matchesAction('panel.focusRight', "'")).toBe(false)
   })
 
   test('an action the file does not mention keeps its default', () => {

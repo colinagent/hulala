@@ -5,8 +5,8 @@
  * (`Ctrl-T`) or Neovim (`Ctrl-G`). The two processes are independent and both
  * stay alive while hidden, so switching columns is not closing anything.
  *
- * The keyboard comes back with any panel key (`Ctrl-D`, `Ctrl-F`, `Ctrl-G`, or
- * `Ctrl-T` for the other column), which is what lets a program that keeps `Esc`
+ * The keyboard comes back with any panel key (`Ctrl-D`, `Ctrl-G`, or `Ctrl-T`
+ * for the other column), which is what lets a program that keeps `Esc`
  * still be left. `Esc` is the other way out
  * and the one that needs a rule: Neovim needs it in every mode except normal,
  * and a full-screen program in the terminal (a pager, `fzf`) needs it too. Only

@@ -13,6 +13,30 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-03
+
+### Added
+
+- `Ctrl-;` and `Ctrl-'` move the keyboard one panel left or right: the Session
+  rail, the conversation, the painted column, one press per panel and no wrap at
+  either end. The walk is how the conversation is reached from the rail without
+  closing it, and stepping onto a conversation that `/chat` put away brings it
+  back on screen. Both are punctuation with Control, which no readline prompt, a
+  shell, or Neovim claims — the same family as `Ctrl-,` / `Ctrl-.`, and like that
+  pair they only arrive from a Kitty-protocol terminal. One without the report
+  types the character instead, and the panel keys remain the way across.
+
+### Changed
+
+- `Ctrl-F` is the composer's again: it moves the caret forward, the way every
+  readline prompt does, instead of hiding the conversation. The conversation panel
+  now ships without a key of its own — `/chat` puts it away — because `Ctrl-F` is
+  also page-down in Neovim and `forward-char` in a shell, and the frame taking it
+  meant a reader moving the caret watched the column disappear instead. A
+  `keybindings.json` line can give it a key back. Putting the rail or a column
+  away still hands the keyboard home, and now always brings the conversation back
+  on screen, so `/chat` on a frame with nothing but the rail cannot strand it.
+
 ### Fixed
 
 - A change card wraps a long line instead of ending it in a cut mark. A `write`,

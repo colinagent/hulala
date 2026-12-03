@@ -389,7 +389,7 @@ export function apply(ctx: Context, config: PanesPluginConfig): void {
     if (!focused) return
     unfocus()
     // Leaving the column returns to the conversation, bringing it back if it was
-    // put away with `Ctrl-F`: the composer has to be on screen to take the
+    // put away with `/chat`: the composer has to be on screen to take the
     // keyboard. The sidebar itself stays open.
     if (!layout.conversationShown) layout.setConversationVisible(true)
     if (composer !== undefined) focusOn(composer)

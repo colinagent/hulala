@@ -28,12 +28,16 @@ test('the default keys are the ones the catalog and the panels print', () => {
   expect(hints.terminal).toBe('Ctrl-T')
   expect(hints.nvim).toBe('Ctrl-Shift-G')
   expect(hints.rail).toBe('Ctrl-D')
-  expect(hints.chat).toBe('Ctrl-F')
+  // The conversation has no key of its own; `/chat` is how the palette row says
+  // so, and the banner prints the command instead of a chord.
+  expect(hints.chat).toBe('')
   expect(hints.commands).toBe('Shift-Cmd-K / Ctrl-Shift-P')
   expect(hints.quit).toBe('Ctrl-Q')
   const { banner, help } = surfaces()
   expect(banner).toContain('Ctrl-T')
   expect(banner).toContain('Ctrl-G')
+  expect(banner).toContain('/chat')
+  expect(banner).not.toContain('Ctrl-F')
   expect(help).toContain('Ctrl-D')
   expect(help).toContain('Ctrl-Shift-G')
 })
@@ -59,15 +63,24 @@ test('a rebound chord reaches the palette rows, the banner and /help', () => {
 
 test('a disabled action loses its hint everywhere instead of lying', () => {
   setActiveLanguage('en')
-  setActiveKeymap(parseKeymap({ 'panel.chat': [], 'app.quit': [] }))
+  setActiveKeymap(parseKeymap({ 'panel.rail': [], 'app.quit': [] }))
   const hints = Object.fromEntries(commandCatalog().map(entry => [entry.name, entry.hint]))
-  expect(hints.chat).toBe('')
+  expect(hints.rail).toBe('')
   expect(hints.quit).toBe('')
   const { banner, help } = surfaces()
-  expect(banner).not.toContain('Ctrl-F')
-  expect(help).not.toContain('Ctrl-F')
+  expect(banner).not.toContain('Ctrl-D')
+  expect(help).not.toContain('Ctrl-D')
   // The panel says the action was disabled instead of leaving a blank cell.
   expect(help).toContain('disabled')
+})
+
+test('an action that ships without a key says so instead of claiming to be disabled', () => {
+  setActiveLanguage('en')
+  setActiveKeymap(parseKeymap({}))
+  const { help } = surfaces()
+  // `/chat` has no chord and is not something the user turned off.
+  expect(help).toContain('/chat')
+  expect(help).not.toContain('disabled')
 })
 
 test('the help panel follows the interface language it was asked for', () => {

@@ -183,7 +183,7 @@ export interface SideColumn {
 }
 
 /**
- * What is left when the conversation column is put away with `Ctrl-F`.
+ * What is left when the conversation column is put away with `/chat`.
  *
  * There is no transcript to grow, so the columns that remain share the width
  * themselves: the pane keeps the width its divider was dragged to and the rail

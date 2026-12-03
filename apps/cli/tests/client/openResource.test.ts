@@ -210,11 +210,11 @@ async function startClient(options: {
     plainRows: () => screen.renderRows(COLUMNS, ROWS, undefined, undefined).map(plain),
     run,
     stop: async () => {
-      // A column holds the keyboard after a link opened: `Ctrl-F` is the way
-      // back, so `/quit` reaches the composer instead of the far program.
-      input.write('\u0006')
+      // A column may hold the keyboard after a link opened, and `Ctrl-Q` is
+      // matched before the pane branch, so it quits from wherever the keyboard is
+      // instead of reaching the far program.
+      input.write('\u0011')
       await new Promise(resolve => setTimeout(resolve, 60))
-      input.write('/quit\r')
       // A column that is still open is asked to leave before the window ends, so
       // the discard key settles the dialog when the fake Neovim did not answer.
       await new Promise(resolve => setTimeout(resolve, 120))

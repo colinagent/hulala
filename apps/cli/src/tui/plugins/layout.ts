@@ -109,7 +109,7 @@ export interface TuiLayout {
   /** The rail is drawn at this width. */
   readonly railShown: boolean
   /**
-   * Show the conversation column, or put it away with `Ctrl-F`.
+   * Show the conversation column, or put it away with `/chat`.
    *
    * A hidden conversation is refused while neither side column is drawn: the
    * frame never becomes empty. The seat registrations stay in place, so

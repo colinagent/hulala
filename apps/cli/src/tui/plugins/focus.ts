@@ -8,7 +8,7 @@
  * adopts a column and passes the caret through — but neither knows how to let go
  * without also saying where focus goes next. `blur()` is "back to the composer",
  * which is what opening a Session out of the rail means and the wrong answer for
- * a click: a conversation put away on purpose with `Ctrl-F` must not reappear
+ * a click: a conversation put away on purpose with `/chat` must not reappear
  * just because the pointer moved from the rail to a column.
  *
  * So this plugin is the arbitration, not a second owner. The flags stay where

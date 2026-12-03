@@ -55,11 +55,12 @@ function bound(id: string, key: MessageKey): UsageHint | undefined {
 }
 
 /**
- * The three panel keys that move the keyboard, on the row that explains them.
+ * The panel keys that move the keyboard, on the row that explains them.
  *
  * The terminal's `Ctrl-T` is already its own hint, and a fourth chord would push
  * the sentence off a narrow window. Only the first spelling of each is printed,
- * which is the whole list now that the panel keys have one apiece.
+ * which is the whole list now that the panel keys have one apiece — and the
+ * conversation, which ships with none, simply leaves its own name out.
  */
 function focusBinding(): UsageHint | undefined {
   const first = (id: string): string => {

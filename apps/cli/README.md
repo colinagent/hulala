@@ -63,14 +63,16 @@ the language they arrived in.
 
 The frame has three columns: the Session rail on the left, the conversation in
 the middle, and one sidebar column on the right — the built-in terminal or
-Neovim. Each panel has one key, and the key is a cycle:
+Neovim. Three panels have a key, and the key is a cycle; the conversation is home
+and is put away by its command:
 
-| Key | Panel |
+| Keys | Panel |
 |---|---|
 | `Ctrl-D` | the Session rail |
-| `Ctrl-F` | the conversation |
+| `/chat` | the conversation |
 | `Ctrl-T` | the built-in terminal column |
 | `Ctrl-G` | the Neovim column |
+| `Ctrl-;` / `Ctrl-'` | one painted panel left / right |
 
 A panel that does not have the keyboard takes it when its key is pressed, a panel
 that has it is put away by the same key, and a panel that is away comes back with
@@ -80,11 +82,26 @@ keys answer from anywhere — a focused column included — and they are single
 control letters, so no Command chord and no Kitty keyboard report is needed to
 move between panels.
 
-The frame never loses its last panel: the key that would close the only surface
-left says so instead of leaving a blank window. Hiding any panel other than the
-conversation returns the keyboard to the conversation, which comes back on screen
-if it had been put away; hiding the conversation hands the keyboard to the rail,
-or to the column when the rail is closed.
+The conversation has no key of its own: `Ctrl-F` is the caret's `forward-char` in
+the composer (as in every readline prompt) and page-down in Neovim, so the frame
+never takes it. `/chat` is how the conversation goes away, and a click on it is the
+pointer's version of the same gesture.
+
+`Ctrl-;` and `Ctrl-'` walk instead of naming a place: one painted panel left and
+right, over the rail, the conversation and the open column, and no wrap at either
+end — one press is one panel. The conversation is always on that walk even while
+`/chat` has it away, so stepping onto it is how it comes back without closing the
+rail. Both chords are punctuation with Control: no readline prompt, shell or
+Neovim configuration claims either, and like `Ctrl-,` / `Ctrl-.` they exist only
+under the Kitty keyboard protocol. A terminal without it types the character, so
+the panel keys stay the way across that needs no report.
+
+The frame never loses its last panel: hiding any panel other than the conversation
+returns the keyboard to the conversation, which comes back on screen if it had been
+put away — that is how a conversation hidden with `/chat` comes back when it left
+the rail alone in the frame. Hiding the conversation refuses when it is the only
+surface left, and otherwise hands the keyboard to the rail, or to the column when
+the rail is closed.
 
 `Ctrl-Shift-G` is the exception to the cycle: it puts the rail and the
 conversation away and leaves Neovim alone — "just the editor" — and the next press
@@ -105,9 +122,10 @@ Kitty keyboard protocol (Ghostty, kitty, WezTerm, iTerm2; Terminal.app does not)
 so each one has a slash-command equal: `/nvim`, `/commands`, and the panel
 commands `/rail`, `/chat`, `/terminal` and `/editor` for when you would rather
 type the destination than press its key. A panel command takes the keyboard to
-that panel (the key is also what puts it away). `Ctrl-F` now belongs to the
-conversation, so the composer no longer uses it to move the caret right; the
-arrow key still does, and no other editing gesture changed.
+that panel, and the key that took it there is also what puts it away. `/chat` is
+the exception: the composer is the only place a command can be typed, so it can
+only put the conversation *away* — and it is the only way to do that, because
+`Ctrl-F` stays the composer's `forward-char` and a column program's own byte.
 
 ## Completing commands
 
@@ -232,7 +250,7 @@ moved nowhere folds it.
 
 The client owns the mouse: clicking a panel moves the keyboard to it. The
 conversation, the Session rail and the open column are three panels with one
-owner, so a click is the pointer's version of the panel keys (`Ctrl-D`, `Ctrl-F`,
+owner, so a click is the pointer's version of the panel keys (`Ctrl-D`, `/chat`,
 `Ctrl-G`) and the panels that do not hold the keyboard are drawn faint — the same signal a terminal's own
 split gives. The click is a focus move only; it still does what the cell said:
 clicking a step row's `▸` folds it, and a drag across the conversation is the
@@ -308,11 +326,16 @@ Every chord the client intercepts is an action in
 
 ```json
 {
-  "panel.editor": ["ctrl+f"],
+  "panel.chat": ["ctrl+f"],
   "panel.rail": ["ctrl+y"],
   "panel.commands": ["f1"]
 }
 ```
+
+The first line is the one rebinding that is not a matter of taste: `panel.chat`
+ships with no key, because `Ctrl-F` is the composer's `forward-char` everywhere
+else, and this is where a reader who wants it back takes it — accepting that the
+caret then moves only with the arrow keys.
 
 A value is a list of key spellings — modifiers `ctrl`, `alt`, `shift`, `super`
 plus a letter, or `escape`, `enter`, `tab`, `space`, `pageup`, `left`, `f1` and
@@ -358,9 +381,9 @@ unless they are the open one.
 | Key | Behaviour |
 |---|---|
 | `Ctrl-D` (or `/rail`) | take the keyboard to the rail (a draft stays where it was); press again to put the rail away, and again to bring it back |
-| `Ctrl-F` (or `/chat`) | take the keyboard to the conversation; from the composer, put the conversation away (the rail or the column keeps the frame) |
+| `/chat` | put the conversation away from the composer (the frame keeps whatever else is drawn); the way back is the panel key of whatever holds the keyboard |
 | `Ctrl-G` / `Ctrl-T` | the same cycle for the Neovim column and the built-in terminal column |
-| `Esc` | from the composer: cancel the running turn and take the queue back into the composer, and on an idle empty composer open the Session picker on a second press; inside the rail: clear the filter, nothing else (`Ctrl-F` returns to the composer) |
+| `Esc` | from the composer: cancel the running turn and take the queue back into the composer, and on an idle empty composer open the Session picker on a second press; inside the rail: clear the filter, nothing else (`Ctrl-D` puts the rail away and returns to the composer) |
 | `Ctrl-,` / `Ctrl-.` (or `Ctrl-↑` / `Ctrl-↓`) | open the previous / next Session from anywhere; in the rail `Ctrl-N` / `Ctrl-P` move the cursor instead |
 | `↑`/`↓`, `j`/`k`, `Ctrl-P`/`Ctrl-N` | move the cursor |
 | `Enter` | open the Session (on the `all` row: fold or unfold it) |
@@ -613,8 +636,8 @@ moves focus back to the composer.
 ## The bundled editor
 
 `Ctrl-G` (or `/editor`) opens the Neovim column described above and moves focus
-into it; `Ctrl-F` leaves it to the conversation without closing it, and `Ctrl-G`
-again closes it after asking about unwritten buffers. The editor ships with the
+into it; `Esc` or `Ctrl-;` leaves it to the conversation without closing it, and
+`Ctrl-G` again closes it after asking about unwritten buffers. The editor ships with the
 client — the archive's `bin/nvim`, its runtime
 tree and the vendored `snacks.nvim` file tree — so nothing depends on a Neovim
 installation or the user's own config:

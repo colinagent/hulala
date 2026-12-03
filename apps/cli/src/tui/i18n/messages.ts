@@ -81,6 +81,8 @@ export interface MessageTable {
   'keymap.action.chat': string
   'keymap.action.terminal': string
   'keymap.action.editor': string
+  'keymap.action.focusLeft': string
+  'keymap.action.focusRight': string
   'keymap.action.editorOnly': string
   'keymap.action.commands': string
   'keymap.action.interactions': string
@@ -89,6 +91,7 @@ export interface MessageTable {
   'keymap.title': string
   'keymap.footer': string
   'keymap.none': string
+  'keymap.unbound': string
   'keymap.reloaded': (params: { count: number }) => string
   'keymap.problem.unreadable': (params: { reason: string }) => string
   'keymap.problem.malformed': (params: { reason: string }) => string
@@ -117,9 +120,10 @@ export interface MessageTable {
   'help.key.exit': (params: { cancel: string; quit: string; redraw: string; expand: string }) => string
   'help.key.columns': (params: {
     rail: string
-    chat: string
     terminal: string
     editor: string
+    focusLeft: string
+    focusRight: string
     editorOnly: string
     dividerLeft: string
     dividerRight: string
