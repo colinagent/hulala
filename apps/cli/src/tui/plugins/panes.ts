@@ -90,12 +90,15 @@ export interface TuiPanes {
    * Open one file in the editor column, starting the column if needed.
    *
    * The path is the Host's, absolute: the column's Neovim runs where the file is,
-   * so this only hands it over. A column that cannot start has already said why
-   * (`pane.noEditor`, `pane.tooNarrow`), so a refusal here adds no second notice.
+   * so this only hands it over. A location the link named travels with it, and
+   * the buffer is positioned there once it is open. A column that cannot start
+   * has already said why (`pane.noEditor`, `pane.tooNarrow`), so a refusal here
+   * adds no second notice.
    * @param path - absolute path on the Host.
+   * @param line - first line to show, when the link named one.
    * @returns false when no column could take it.
    */
-  openFile(path: string): boolean
+  openFile(path: string, line?: number): boolean
   /** Hide the sidebar; both processes keep running. */
   close(): void
   /** Move the keyboard back to the composer; the sidebar stays visible. */
@@ -715,9 +718,10 @@ export function apply(ctx: Context, config: PanesPluginConfig): void {
    * path only the Host can see. A column that is already running takes the file
    * directly, so the buffers the user has open are the ones it lands beside.
    * @param path - absolute path on the Host.
+   * @param line - first line to show, when the link named one.
    * @returns false when no column could take it.
    */
-  const openFile = (path: string): boolean => {
+  const openFile = (path: string, line?: number): boolean => {
     const cwd = ctx.get('hulalaSession')?.cwd
     if (cwd === undefined || cwd === '') return false
     focus('editor', cwd)
@@ -725,7 +729,7 @@ export function apply(ctx: Context, config: PanesPluginConfig): void {
     // The editor column is a UI over the Host's Neovim, never a pty: an older
     // attachment has no editor at all, and `openNow` has said so.
     if (runtime === undefined || !(runtime.session instanceof NvimUi)) return false
-    runtime.session.editFile(path)
+    runtime.session.editFile(path, line)
     return true
   }
 

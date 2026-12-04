@@ -166,6 +166,21 @@ test('a file is opened as one Lua call, so a name is never typed as keys', () =>
   expect(sent).toHaveLength(2)
 })
 
+test('a passage is opened and positioned in the same call', () => {
+  const { session, sent } = ui()
+  session.editFile('/tmp/notes.md', 8)
+  const [type, id, method, params] = sent[1] as [number, number, string, [string, [string, number]]]
+  expect([type, id, method]).toEqual([0, 2, 'nvim_exec_lua'])
+  // The line is a second Lua argument, never text spliced into the path: a name
+  // and a location are different things and Vim escapes only one of them.
+  expect(params[1]).toEqual(['/tmp/notes.md', 8])
+  expect(params[0]).toContain('nvim_win_set_cursor')
+  // A location that cannot exist is no location at all; the file still opens.
+  session.editFile('/tmp/notes.md', 0)
+  const plain = sent[2] as [number, number, string, [string, string[]]]
+  expect(plain[3]).toEqual(['vim.api.nvim_command("edit " .. vim.fn.fnameescape(...))', ['/tmp/notes.md']])
+})
+
 test('the mode drives the caret shape and the caller hears it', () => {
   let mode: string | undefined
   const { session } = ui()

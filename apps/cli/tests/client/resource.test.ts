@@ -44,7 +44,45 @@ test('neither a URL nor a path is refused instead of guessed at', () => {
 test('file: is a path in disguise, so the Host resolves it', () => {
   // A terminal that opened this itself would open it on the wrong machine as
   // soon as the attachment is remote.
-  expect(classifyResource('file:///Users/colin/a.md').kind).toBe('other')
+  expect(classifyResource('file:///Users/colin/a.md')).toEqual({ kind: 'path', path: '/Users/colin/a.md' })
+  expect(classifyResource('file://localhost/home/colin/a.md')).toEqual({ kind: 'path', path: '/home/colin/a.md' })
+  expect(classifyResource('file:/home/colin/a.md')).toEqual({ kind: 'path', path: '/home/colin/a.md' })
+  expect(classifyResource('file:///home/colin/a.md#L3')).toEqual({ kind: 'path', path: '/home/colin/a.md', line: 3 })
+  // Another machine's path is not this attachment's to answer for.
+  expect(classifyResource('file://buildbox/home/colin/a.md').kind).toBe('other')
+})
+
+test('a location is part of the address, never part of the name', () => {
+  // The model writes GitHub-style anchors and editor-style suffixes when it
+  // wants the reader to land on a passage; neither may reach the Host as text,
+  // or the Host is asked for a file literally named `a.md#L8-L14`.
+  expect(classifyResource('复盘/analysis-20261203.md#L8-L14'))
+    .toEqual({ kind: 'path', path: '复盘/analysis-20261203.md', line: 8 })
+  expect(classifyResource('a.md#L12')).toEqual({ kind: 'path', path: 'a.md', line: 12 })
+  expect(classifyResource('src/a.ts:24')).toEqual({ kind: 'path', path: 'src/a.ts', line: 24 })
+  expect(classifyResource('src/a.ts:24:5')).toEqual({ kind: 'path', path: 'src/a.ts', line: 24 })
+  expect(classifyResource('src/a.ts:24-30')).toEqual({ kind: 'path', path: 'src/a.ts', line: 24 })
+  // A fragment is parsed in preference to the colon form: a name may legally
+  // contain a colon, so the more explicit spelling is the one that wins.
+  expect(classifyResource('docs/a.md:2#L8')).toEqual({ kind: 'path', path: 'docs/a.md:2', line: 8 })
+  // A fragment that is not a line names no place, and the file still opens.
+  expect(classifyResource('docs/a.md#install')).toEqual({ kind: 'path', path: 'docs/a.md' })
+  expect(classifyResource('docs/a.md#L0')).toEqual({ kind: 'path', path: 'docs/a.md' })
+  expect(classifyResource('C:\\work\\a.md#L3')).toEqual({ kind: 'path', path: 'C:\\work\\a.md', line: 3 })
+  // A URL's fragment is the browser's, so it is not split off here.
+  expect(classifyResource('https://example.invalid/a#L8'))
+    .toEqual({ kind: 'url', url: 'https://example.invalid/a#L8' })
+})
+
+test('a percent-encoded name reaches the Host decoded', () => {
+  // A name with a space, or a CJK directory, is written URI-encoded by some
+  // models; the Host's filesystem knows the decoded name, not the escapes.
+  expect(classifyResource('docs/a%20b.md')).toEqual({ kind: 'path', path: 'docs/a b.md' })
+  expect(classifyResource('%E5%A4%8D%E7%9B%98/a.md#L3'))
+    .toEqual({ kind: 'path', path: '复盘/a.md', line: 3 })
+  // A literal `%` is a legal filename character: a malformed escape stays as
+  // written and only the location is lost.
+  expect(classifyResource('100%done.md')).toEqual({ kind: 'path', path: '100%done.md' })
 })
 
 test('a relative link resolves against the Session directory', () => {

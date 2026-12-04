@@ -188,6 +188,30 @@ integration('a clicked file opens in the column, with its name taken literally',
   }
 }, 20_000)
 
+integration('a link into a passage opens the file at that line', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'hulala-nvim-line-'))
+  const name = 'notes.md'
+  const lines = Array.from({ length: 60 }, (_, index) => `row ${String(index + 1)} of the file`)
+  writeFileSync(join(cwd, name), `${lines.join('\n')}\n`)
+  const editor = startEditor({ cwd, cols: 40, rows: 10 })
+  const has = (text: string): boolean => editor.screen().some(line => line.includes(text))
+
+  try {
+    await waitFor(() => has('[No Name]'), 'the initial screen')
+    // The reader clicked `notes.md#L42`; the column has the file, not the
+    // fragment, and lands the viewport on the line the link named.
+    editor.ui.editFile(join(cwd, name), 42)
+    await waitFor(() => has('row 42 of the file'), 'the requested line')
+    expect(has('row 1 of the file')).toBe(false)
+
+    editor.ui.inputNotation(':q!<CR>')
+    await waitFor(() => editor.exitCode() !== undefined, 'Neovim to exit')
+  } finally {
+    await editor.stop()
+    rmSync(cwd, { recursive: true, force: true })
+  }
+}, 20_000)
+
 integration('the file tree prompt lives exactly as long as the tree', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'hulala-nvim-tree-'))
   writeFileSync(join(cwd, 'alpha.txt'), 'alpha\n')

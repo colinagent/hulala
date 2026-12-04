@@ -1,6 +1,6 @@
 {
   "name": "@hulala/monorepo",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Hulala \u2014 a local personal agent built on DeepSeek Harness.",
   "private": true,
   "license": "GPL-3.0-only",

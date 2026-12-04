@@ -19,6 +19,12 @@
  *   with the absolute path it found — and that path is what the editor column
  *   opens, because the column's Neovim is a Host program too.
  *
+ * A path may carry a location — `notes/a.md#L8-L14`, or the `a.md:12` suffix an
+ * editor writes — and that location is part of the address, not of the name.
+ * `data/resource.ts` takes it off before the Host is asked, and it travels to
+ * the editor column separately, so a link into a passage opens the file and
+ * lands on it instead of looking for a file whose name ends in `#L8-L14`.
+ *
  * Nothing here reads a file. `workspaceFiles` is DeepSeek Harness's own Remote
  * namespace, scoped to the Session, and it is the only thing that may say what
  * exists; the client asking it is the whole resource abstraction, and a local
@@ -135,7 +141,7 @@ export function apply(ctx: Context, config: OpenResourcePluginConfig = {}): void
     }
     // The column reports its own refusals — no editor on the Host, a window too
     // narrow to split — so this adds none.
-    ctx.get('hulalaPanes')?.openFile(found)
+    ctx.get('hulalaPanes')?.openFile(found, target.line)
   }
 
   // Fire-and-forget: a click has nowhere to report to, and every failure is a

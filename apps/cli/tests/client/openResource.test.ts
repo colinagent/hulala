@@ -33,6 +33,9 @@ const FILE = '2026-11-24-trader-trade-memory.md'
 /** What the link says, in the shape a model writes a reference in. */
 const ANSWER = `I wrote it up: [${FILE}](${FILE}).`
 const URL_ANSWER = 'See [the RFC](https://example.invalid/rfc) for the detail.'
+/** A link into a passage: the fragment names a line, the file is still the file. */
+const LOCATED = 'notes/analysis.md'
+const LOCATED_ANSWER = `See [the analysis](${LOCATED}#L8-L14) for the numbers.`
 const SESSION_CWD = '/workspace'
 
 const roots: string[] = []
@@ -266,6 +269,46 @@ test('a clicked file is resolved by the Host and opened in its editor column', a
     await waitFor(() => editor.requests.some(request => request[2] === 'nvim_exec_lua'), 'the file open')
     const open = editor.requests.find(request => request[2] === 'nvim_exec_lua')
     expect(open?.[3][1]).toEqual([`${SESSION_CWD}/${FILE}`])
+  } finally {
+    await client.stop()
+  }
+}, 20_000)
+
+test('a link into a passage opens the file and lands on its first line', async () => {
+  const asked: string[] = []
+  const editor = fakeEditor()
+  const client = await startClient({
+    name: 'hulala-open-located-',
+    events: answer(LOCATED_ANSWER),
+    hyperlinks: true,
+    editor,
+    stat: async path => {
+      asked.push(path)
+      return { absolutePath: path, version: 'v1' }
+    },
+  })
+  try {
+    await waitFor(() => client.plainRows().some(line => line.includes('the analysis')), 'the answer')
+    const row = client.plainRows().findIndex(line => line.includes('the analysis'))
+    const column = (client.plainRows()[row] ?? '').indexOf('the analysis')
+    expect(row).toBeGreaterThan(0)
+    expect(column).toBeGreaterThan(0)
+
+    client.input.write(pointer(0, column + 1, row + 1, 'M'))
+    await new Promise(resolve => setTimeout(resolve, 40))
+    client.input.write(pointer(0, column + 1, row + 1, 'm'))
+
+    await waitFor(() => editor.spawned(), 'the editor column')
+    // The Host is asked about the file the link names, never about a name with
+    // the fragment still attached: `notes/analysis.md#L8-L14` is not a file.
+    await waitFor(() => asked.length === 1, 'the Host lookup')
+    expect(asked[0]).toBe(`${SESSION_CWD}/${LOCATED}`)
+
+    await waitFor(() => editor.requests.some(request => request[2] === 'nvim_exec_lua'), 'the file open')
+    const open = editor.requests.find(request => request[2] === 'nvim_exec_lua')
+    // The line travels with the path, so the column opens the buffer at the
+    // passage the reader clicked rather than at its top.
+    expect(open?.[3][1]).toEqual([`${SESSION_CWD}/${LOCATED}`, 8])
   } finally {
     await client.stop()
   }

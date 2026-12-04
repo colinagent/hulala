@@ -466,11 +466,28 @@ export class NvimUi {
    * a filesystem it cannot see. Vim escapes the name, so a space, `%`, `#` or
    * `|` in a filename needs no quoting from here, and one request carries the
    * whole command — a name can never be read as a sequence of keystrokes.
+   *
+   * A link into a passage names a line too. Positioning happens in the same Lua
+   * call, after the edit, so the buffer the reader sees is the one the link
+   * meant and never the previous file's cursor; the line is clamped to the
+   * buffer, because a stale reference (`#L900` in a shortened file) should still
+   * open the file rather than error in a notification nobody reads.
    * @param path - absolute path on the Host.
+   * @param line - first line to show, when the link named one.
    */
-  editFile(path: string): void {
+  editFile(path: string, line?: number): void {
     if (this.disposed || path === '') return
-    this.request('nvim_exec_lua', ['vim.api.nvim_command("edit " .. vim.fn.fnameescape(...))', [path]])
+    if (line === undefined || !Number.isSafeInteger(line) || line < 1) {
+      this.request('nvim_exec_lua', ['vim.api.nvim_command("edit " .. vim.fn.fnameescape(...))', [path]])
+      return
+    }
+    this.request('nvim_exec_lua', [
+      'local path, line = ...\n'
+      + 'vim.api.nvim_command("edit " .. vim.fn.fnameescape(path))\n'
+      + 'vim.api.nvim_win_set_cursor(0, { math.min(line, vim.api.nvim_buf_line_count(0)), 0 })\n'
+      + 'vim.api.nvim_command("normal! zz")',
+      [path, line],
+    ])
   }
 
   /** Send one request and ignore its response. */

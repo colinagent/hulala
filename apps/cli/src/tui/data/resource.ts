@@ -18,6 +18,12 @@
  * and the browser that opens one is the browser in front of the reader, never a
  * browser on the far side of the link. Everything else is a path.
  *
+ * A link is an **address**, and the part after `#` or a `:line` suffix is not
+ * part of the file's name: the model writes `[a.md](notes/a.md#L8-L14)` when it
+ * wants the reader to land on a passage, and the Host must be asked about
+ * `notes/a.md`. Splitting the location off here is what keeps that click from
+ * becoming a search for a file literally named `a.md#L8-L14`.
+ *
  * @module hulala-cli/tui/data/resource
  */
 
@@ -25,8 +31,14 @@
 export type ResourceTarget =
   /** A browser's, on the machine the reader is sitting at. */
   | { readonly kind: 'url'; readonly url: string }
-  /** A path in the Host's filesystem, absolute or relative to the Session. */
-  | { readonly kind: 'path'; readonly path: string }
+  /**
+   * A path in the Host's filesystem, absolute or relative to the Session.
+   *
+   * `line` is the place inside the file the link pointed at, never part of the
+   * path: `notes/a.md#L12` names one file and a line in it, and the Host has to
+   * be asked about the name it can actually find.
+   */
+  | { readonly kind: 'path'; readonly path: string; readonly line?: number }
   /** Neither: a fragment, an unknown scheme, or an empty link. */
   | { readonly kind: 'other'; readonly text: string }
 
@@ -39,27 +51,83 @@ const SCHEME = /^([a-zA-Z][a-zA-Z0-9+.-]*):/u
 /** A Windows drive prefix, which no link ever means as a scheme. */
 const DRIVE = /^[a-zA-Z]:[\\/]/u
 
+/** `#L24` or `#L24-L30`: the line range GitHub-style links carry. */
+const LINE_FRAGMENT = /^L(\d+)(?:-L(\d+))?$/u
+
+/** `:24`, `:24-30` or `:24:5`: the suffix an editor writes after a path. */
+const LINE_SUFFIX = /:(\d+)(?::\d+|-\d+)?$/u
+
+/** `file:` with an optional authority, whose payload is a path. */
+const FILE_URL = /^file:(?:\/\/([^/]*))?(\/.*)$/iu
+
+/**
+ * Take the location off a file destination and decode the name.
+ *
+ * A fragment is parsed in preference to a colon suffix, because a name may
+ * legally contain a colon and `#L8` is the more explicit spelling. A range opens
+ * at its first line and a column is consumed but not selected, which is what the
+ * reader means by "take me there" — the Web client of the Session does the same,
+ * so one link behaves identically in both clients.
+ * @param destination - the link's target, scheme already removed.
+ * @returns the decoded path and its first line, when the link named one.
+ */
+function splitLocation(destination: string): { path: string; line?: number } {
+  const hash = destination.indexOf('#')
+  const body = hash < 0 ? destination : destination.slice(0, hash)
+  const suffix = hash < 0 ? LINE_SUFFIX.exec(body) : null
+  const name = suffix === null ? body : body.slice(0, -suffix[0].length)
+  const fragment = hash < 0 ? null : LINE_FRAGMENT.exec(destination.slice(hash + 1))
+  const line = suffix === null
+    ? fragment === null ? undefined : Number(fragment[1])
+    : Number(suffix[1])
+  return lineName(decodeOrRaw(name), line)
+}
+
+/** Decode one path body, keeping the raw text when the escapes are malformed. */
+function decodeOrRaw(body: string): string {
+  try {
+    return decodeURIComponent(body)
+  } catch {
+    return body
+  }
+}
+
+/** Keep a location only when it names a real line. */
+function lineName(path: string, line: number | undefined): { path: string; line?: number } {
+  if (line === undefined || !Number.isSafeInteger(line) || line < 1) return { path }
+  return { path, line }
+}
+
 /**
  * Decide what one link names.
  *
- * A `file:` URL is deliberately not a URL here: it carries a path, and a path is
- * the Host's to resolve. Terminals that open `file:` themselves would open it on
- * the wrong machine the moment the attachment is remote.
+ * A link is an address, not a filename: the fragment and any `:line` suffix name
+ * a place inside the resource, so they are split off here and travel to the
+ * viewer separately. A `file:` URL is a path in disguise, which is why it is
+ * resolved by the Host like every other path — a terminal that opened `file:`
+ * itself would open it on the wrong machine the moment the attachment is remote.
  * @param href - the link's target, exactly as the markdown carried it.
  * @returns what it names.
  */
 export function classifyResource(href: string): ResourceTarget {
   const text = href.trim()
   if (text === '') return { kind: 'other', text: href }
-  if (DRIVE.test(text)) return { kind: 'path', path: text }
+  if (DRIVE.test(text)) return { kind: 'path', ...splitLocation(text) }
   const scheme = SCHEME.exec(text)?.[1]?.toLowerCase()
-  if (scheme !== undefined) {
-    if (!BROWSER_SCHEMES.has(scheme)) return { kind: 'other', text }
-    return { kind: 'url', url: text }
+  if (scheme !== undefined && BROWSER_SCHEMES.has(scheme)) return { kind: 'url', url: text }
+  if (scheme === 'file') {
+    const file = FILE_URL.exec(text)
+    // A remote host in a `file:` URL names another machine's path, which this
+    // attachment cannot answer for; a local one (`localhost` or empty) is the
+    // Host's own filesystem.
+    const host = file?.[1] ?? ''
+    if (file === null || (host !== '' && host.toLowerCase() !== 'localhost')) return { kind: 'other', text }
+    return { kind: 'path', ...splitLocation(file[2] ?? '/') }
   }
+  if (scheme !== undefined) return { kind: 'other', text }
   // A bare fragment or query addresses the page, not a file on any machine.
   if (text.startsWith('#') || text.startsWith('?')) return { kind: 'other', text }
-  return { kind: 'path', path: text }
+  return { kind: 'path', ...splitLocation(text) }
 }
 
 /**

@@ -13,6 +13,20 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-04
+
+### Fixed
+
+- A link into a passage opens the file and lands on the line it named. The
+  address grammar of the Web client is the terminal's too: `notes/a.md#L8-L14`
+  and the `a.md:12` / `a.md:12:5` suffix are split off before the Host is asked,
+  a range opens at its first line, a `file:` URL is resolved as the path it
+  carries, and a percent-encoded name (`docs/a%20b.md`, a CJK directory) reaches
+  the Host decoded. Clicking `[analysis](复盘/analysis-20261203.md#L8-L14)` used
+  to ask the Host for a file literally ending in `#L8-L14`, so the notice said
+  no such file existed and nothing opened; the fragment now travels to the
+  editor column separately and the buffer opens at line 8.
+
 ## [0.4.2] - 2026-12-03
 
 ### Added
