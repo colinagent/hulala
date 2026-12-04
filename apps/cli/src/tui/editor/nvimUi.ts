@@ -472,6 +472,14 @@ export class NvimUi {
    * meant and never the previous file's cursor; the line is clamped to the
    * buffer, because a stale reference (`#L900` in a shortened file) should still
    * open the file rather than error in a notification nobody reads.
+   *
+   * The file must land in a window that shows files, and the keyboard must end
+   * there. The editor column starts with `.`, and the vendored explorer answers
+   * that by opening its tree, so the current window at this moment can be the
+   * tree's own float — `edit` and `nvim_win_set_cursor` would then act on the
+   * tree and leave the reader looking at a sidebar with the file hidden behind
+   * it. The placement is scheduled because the tree's first layout runs on the
+   * same event loop as this call, after it.
    * @param path - absolute path on the Host.
    * @param line - first line to show, when the link named one.
    */
@@ -483,9 +491,34 @@ export class NvimUi {
     }
     this.request('nvim_exec_lua', [
       'local path, line = ...\n'
-      + 'vim.api.nvim_command("edit " .. vim.fn.fnameescape(path))\n'
-      + 'vim.api.nvim_win_set_cursor(0, { math.min(line, vim.api.nvim_buf_line_count(0)), 0 })\n'
-      + 'vim.api.nvim_command("normal! zz")',
+      // A file window: the current one when it is ordinary, else the largest
+      // ordinary window on screen. The tree, its list and every prompt are
+      // nofile/prompt buffers and are never candidates.
+      + 'local function file_window()\n'
+      + '  local win = vim.api.nvim_get_current_win()\n'
+      + '  if vim.bo[vim.api.nvim_win_get_buf(win)].buftype == "" then return win end\n'
+      + '  local best, area = win, -1\n'
+      + '  for _, candidate in ipairs(vim.api.nvim_list_wins()) do\n'
+      + '    if vim.bo[vim.api.nvim_win_get_buf(candidate)].buftype == "" then\n'
+      + '      local size = vim.api.nvim_win_get_width(candidate) * vim.api.nvim_win_get_height(candidate)\n'
+      + '      if size > area then best, area = candidate, size end\n'
+      + '    end\n'
+      + '  end\n'
+      + '  return best\n'
+      + 'end\n'
+      + 'local win = file_window()\n'
+      + 'vim.api.nvim_win_call(win, function()\n'
+      + '  vim.api.nvim_command("edit " .. vim.fn.fnameescape(path))\n'
+      + 'end)\n'
+      + 'local buf = vim.api.nvim_win_get_buf(win)\n'
+      // Window-scoped, so the placement holds even when the tree keeps the
+      // keyboard; the focus move is scheduled because the tree's first layout
+      // runs on this same event loop, after this call.
+      + 'vim.api.nvim_win_set_cursor(win, { math.min(line, vim.api.nvim_buf_line_count(buf)), 0 })\n'
+      + 'vim.api.nvim_win_call(win, function() vim.api.nvim_command("normal! zz") end)\n'
+      + 'vim.schedule(function()\n'
+      + '  if vim.api.nvim_win_is_valid(win) then vim.api.nvim_set_current_win(win) end\n'
+      + 'end)',
       [path, line],
     ])
   }

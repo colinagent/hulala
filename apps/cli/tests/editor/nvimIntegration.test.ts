@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { NVIM_BASE_LUA } from '@hulala/editor-home'
@@ -205,6 +205,59 @@ integration('a link into a passage opens the file at that line', async () => {
     expect(has('row 1 of the file')).toBe(false)
 
     editor.ui.inputNotation(':q!<CR>')
+    await waitFor(() => editor.exitCode() !== undefined, 'Neovim to exit')
+  } finally {
+    await editor.stop()
+    rmSync(cwd, { recursive: true, force: true })
+  }
+}, 20_000)
+
+integration('a location lands in the file window even when the tree starts open', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'hulala-nvim-tree-line-'))
+  const folder = join(cwd, '复盘')
+  mkdirSync(folder, { recursive: true })
+  const name = 'analysis.md'
+  const lines = Array.from({ length: 60 }, (_, index) => `row ${String(index + 1)}`)
+  writeFileSync(join(folder, name), `${lines.join('\n')}\n`)
+  const settings = join(cwd, 'hulala.lua')
+  writeFileSync(settings, NVIM_BASE_LUA)
+  const snacks = join(import.meta.dir, '..', '..', 'vendor', 'snacks.nvim')
+  // `.` is the argument the Host passes, and the explorer answers it by opening
+  // its tree: the current window at the moment a click arrives is the tree's,
+  // not the file's.
+  const editor = startEditor({
+    cwd,
+    args: ['--cmd', `lua dofile([[${settings}]])`, '.'],
+    env: {
+      HULALA_NVIM_SNACKS: snacks,
+      XDG_STATE_HOME: join(cwd, 'state'),
+      XDG_DATA_HOME: join(cwd, 'data'),
+      XDG_CACHE_HOME: join(cwd, 'cache'),
+    },
+    cols: 100,
+    rows: 30,
+  })
+  const has = (text: string): boolean => editor.screen().some(line => line.includes(text))
+
+  try {
+    await waitFor(() => has('复盘'), 'the tree')
+    editor.ui.editFile(join(folder, name), 42)
+    // The file is shown where passages are read, and the viewport moved to the
+    // line the link named instead of staying at the top behind the tree.
+    await waitFor(() => has('row 42'), 'the requested line')
+    expect(has('row 1')).toBe(false)
+    // The keyboard is in the document, not in the tree's float.
+    const diag = join(cwd, 'diag.txt')
+    editor.ui.inputNotation(`:lua vim.fn.writefile({ vim.api.nvim_buf_get_name(0), vim.fn.line('.') }, [[${diag}]])<CR>`)
+    await waitFor(() => existsSync(diag), 'the diagnostics')
+    const [open, line] = readFileSync(diag, 'utf8').trim().split('\n')
+    // The Host's path may carry a resolved prefix (`/private/var` on macOS);
+    // what matters is that this buffer is the file, at the line.
+    expect(open?.endsWith(`/${'复盘'}/${name}`)).toBe(true)
+    expect(line).toBe('42')
+
+    // The tree is a window of its own, so quitting means every window.
+    editor.ui.inputNotation(':qa!<CR>')
     await waitFor(() => editor.exitCode() !== undefined, 'Neovim to exit')
   } finally {
     await editor.stop()

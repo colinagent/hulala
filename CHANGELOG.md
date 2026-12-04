@@ -13,6 +13,18 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-04
+
+### Fixed
+
+- A clicked link lands in the file window, not in the tree. The editor column
+  starts with the Session's directory, and the vendored explorer answers that by
+  opening its tree, so the current window when a click arrived could be the
+  tree's own float: the file opened behind the tree and the keyboard stayed in
+  the sidebar. The file now opens in an ordinary window, the cursor and viewport
+  are placed there, and the keyboard follows once the tree's first layout has
+  run.
+
 ## [0.4.3] - 2026-12-04
 
 ### Fixed
