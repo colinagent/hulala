@@ -70,6 +70,36 @@ test('installation replaces its own command and refuses one that belongs to anot
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+test('a command behind a symlinked directory is this installation, and the launcher owns its state root', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hulala install alias '))
+  try {
+    const source = await fixture(root, '1.0.0'), location = join(root, 'install'), command = join(root, 'bin/hulala')
+    const state = join(root, 'state')
+    const install = new Installation(location, state), first = await install.stage(source, async () => {})
+    await mkdir(join(state, 'bin'), { recursive: true })
+    await writeFile(join(state, 'bin/hulala'), '#!/bin/sh\n', { mode: 0o755 })
+    // An alias for the state root, the way `/tmp` on macOS or a symlinked home
+    // makes the same directory answer to two spellings.
+    const alias = join(root, 'alias')
+    await symlink(state, alias)
+    await mkdir(dirname(command), { recursive: true })
+    await symlink(join(alias, 'bin/hulala'), command)
+    await install.installLauncher(command)
+    await install.activate(first)
+    expect((await lstat(command)).isSymbolicLink()).toBe(true)
+    // The link now names the canonical command, so a later update compares two
+    // spellings of one file and does not refuse its own command.
+    expect(await realpath(command)).toBe(join(await realpath(join(state, 'bin')), 'hulala'))
+    await install.installLauncher(command)
+    // The command carries the state root it was installed for: an inherited
+    // HULALA_HOME cannot move an update's versions to one root and its command
+    // to another.
+    const script = await readFile(join(state, 'bin/hulala'), 'utf8')
+    expect(script).toContain('HULALA_HOME=$state')
+    expect(script).toContain(`state=${JSON.stringify(state)}`)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test('installation operations serialize and concurrent staging preserves one verified version', async () => {
   const root = await mkdtemp(join(tmpdir(), 'hulala install concurrency '))
   try {

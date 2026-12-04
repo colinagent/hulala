@@ -13,6 +13,17 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+### Fixed
+
+- An installed command belongs to the state root it was installed under, and to
+  no other. The launcher now exports `HULALA_HOME` from its own header, so a
+  `HULALA_HOME` left in the environment can no longer install an update's
+  versions into one root while trying to publish its command into another, which
+  failed as "belongs to another program" after the update had already been
+  activated. The command-ownership check also compares canonical paths, so a
+  state root reached through a symlinked directory (`/tmp` on macOS, a symlinked
+  home) is recognized as its own instead of refused.
+
 ## [0.4.4] - 2026-12-04
 
 ### Fixed

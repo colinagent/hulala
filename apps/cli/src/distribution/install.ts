@@ -111,6 +111,12 @@ ${marker}
 set -eu
 root=${JSON.stringify(root)}
 state=${JSON.stringify(stateRoot)}
+# A command belongs to one state root, and this script was installed knowing
+# which: an inherited HULALA_HOME must not point the program at another one, or
+# an update would install its versions into one root and try to publish its
+# command into another. A source checkout and the installer still set it.
+HULALA_HOME=$state
+export HULALA_HOME
 # The floor is DeepSeek Harness's own engines field (@deepseek-ai/dsh), which
 # the Host boots in process; it moves when DSH moves.
 node_usable() {
@@ -309,7 +315,14 @@ export class Installation {
     const existing = await lstat(command).catch(error => { if (missing(error)) return undefined; throw error })
     if (existing !== undefined) {
       if (existing.isDirectory()) throw new Error(`${command} is a directory; remove it or install with --bin <directory>`)
-      const linked = existing.isSymbolicLink() ? resolve(dirname(command), await readlink(command)) : undefined
+      // Canonical, not textual: a state root can be reached through a symlinked
+      // directory (`/tmp` on macOS, a symlinked home, a dotfiles-managed path),
+      // and the link would then spell a different path to the same file. A link
+      // that does not resolve is compared as written, so a dangling one is still
+      // somebody else's until it points at this installation.
+      const linked = existing.isSymbolicLink()
+        ? await realpath(command).catch(async () => resolve(dirname(command), await readlink(command)))
+        : undefined
       if (linked === real) return
       const owned = linked === undefined && existing.isFile() && launcherRoot(await readFile(command, 'utf8').catch(() => '')) === this.root
       if (!owned) throw new Error(`${command} belongs to another program. Remove it, or install with --bin <directory>, then run the installer again.`)
