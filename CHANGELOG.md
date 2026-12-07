@@ -13,6 +13,8 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-07
+
 ### Fixed
 
 - An installed command belongs to the state root it was installed under, and to
