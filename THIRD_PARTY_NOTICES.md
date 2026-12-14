@@ -8,17 +8,26 @@ file. Third-party packages retain their own licenses.
 - Project: [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)
 - Packages: `@deepseek-ai/dsh`, Agent/session/API/Web packages, Cordis and
   Schemastery
-- Version: `0.2.2-rc.1`
+- Version: `0.3.0-rc.2`
 - License: MIT
-- Local patch: `patches/@deepseek-ai%2Fdsh-subprocess-local@0.2.2-rc.1.patch`
+- Local patch: `patches/@deepseek-ai%2Fdsh-subprocess-local@0.3.0-rc.2.patch`
   preserves the native subprocess runner's argument delimiter under Bun.
 
 ## Cordis stack
 
 Cordis, loader, include, group, timer, hmr and related packages are distributed
 with DeepSeek Harness and retain their MIT licenses. Hulala pins the line DSH
-`0.2.2-rc.1` resolves against: Cordis `4.1.0`, plugin include, loader, group and
-hmr `1.1.0`, timer `1.2.0`, Schemastery `3.19.0`.
+`0.3.0-rc.2` resolves against: Cordis `4.2.0`, plugin include, loader, group and
+hmr `1.2.0`, timer `1.3.0`, Schemastery `3.20.0`.
+
+## hulala-bot
+
+- Project: [colinagent/hulala-bot](https://github.com/colinagent/hulala-bot)
+- Version: `0.3.26`
+- Use: bundled Host plugin that mounts Telegram and Feishu/Lark conversations
+  to Sessions and renders approvals on both channels
+- License: GPL-3.0-only
+- Feishu/Lark transport: `@larksuiteoapi/node-sdk` (MIT)
 
 ## Undici
 

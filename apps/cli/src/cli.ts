@@ -9,7 +9,6 @@ import { connectRemote, type RemoteCommandWord } from './remote/command.js'
 import { listRemoteHosts } from './remote/ssh.js'
 import { runTerminalClient } from './tui/app.js'
 import { createTerminalKernel } from './tui/kernel.js'
-import { readCreatorMode, writeCreatorMode, creatorModePath } from '@hulala/runtime/creator'
 import { runHostPluginCommand } from './plugins/host.js'
 import { resolvePaths } from './paths.js'
 import { publishImeHelper } from './tui/editor/imeHelper.js'
@@ -21,9 +20,7 @@ function usage(): string {
     '       hulala ssh <ssh-host>               the same command, spelled with ssh',
     '       hulala host start|stop|status',
     '       hulala plugin --profile <name> add|remove|list <package>',
-    '       hulala creator on|off|status',
     '       hulala install|rollback|uninstall|doctor [options]',
-    '       hulala install bot                  install the Telegram/Lark bot plugin',
     '       hulala update [--check] [--version <x>]',
     '',
     'Terminal options:',
@@ -98,31 +95,6 @@ async function runHostCommand(args: string[]): Promise<number> {
       console.error(`hulala: ${String(degraded.length)} plugin(s) are not active: ${degraded.map(row => `${row.module}@${row.version} (${row.state})`).join(', ')}`)
     }
   }
-  return 0
-}
-
-/**
- * `hulala creator on|off|status` — the opt-in that lets the agent write plugins.
- *
- * It only writes the setting; the Host applies it on its next start, which is
- * where the composition is decided. `status` prints which file it read so a
- * confusing result is one `cat` away from being explained.
- * @param args - the action, defaulting to `status`.
- * @returns process exit code.
- */
-function runCreatorCommand(args: string[]): number {
-  const configDir = join(resolvePaths().data, 'config')
-  const action = args[0] ?? 'status'
-  if (action === 'status') {
-    const enabled = readCreatorMode(configDir)
-    console.log(JSON.stringify({ creatorMode: enabled ? 'on' : 'off', file: creatorModePath(configDir) }, null, 2))
-    return 0
-  }
-  if (action !== 'on' && action !== 'off') throw new Error(`Unknown creator command: ${args.join(' ')}\n\n${usage()}`)
-  writeCreatorMode(configDir, action === 'on')
-  console.log(action === 'on'
-    ? 'Creator mode on. Run `hulala host stop` so the Host restarts with the plugin-writing tools.'
-    : 'Creator mode off.')
   return 0
 }
 
@@ -247,7 +219,6 @@ export async function runCli(args = process.argv.slice(2)): Promise<number> {
   if (route.kind === 'distribution') return runDistributionCommand(route.command, route.args)
   if (route.kind === 'host') return await runHostCommand(route.args)
   if (route.kind === 'plugin') return await runHostPluginCommand(route.args)
-  if (route.kind === 'creator') return runCreatorCommand(route.args)
   if (route.kind === 'remote') return await runRemoteCommand(route.command, route.args)
   return await runTerminal(route.args)
 }

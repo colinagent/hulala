@@ -4,7 +4,7 @@
  *
  * This mirrors the DeepSeek Harness web client's row derivation
  * (`packages/client/ui-tool/src/client/tool/models/tool-call-model.ts` at
- * 0.2.2-rc.1) so the same Session record reads the same in the terminal and in
+ * 0.3.0-rc.2) so the same Session record reads the same in the terminal and in
  * the browser: the same variant classification, the same title, the same
  * argument key preference per variant, the same cwd-relative path, the same
  * lifecycle state and the same failure line. It is a reimplementation of those
@@ -105,6 +105,9 @@ const VARIANTS: Readonly<Record<string, ToolVariant>> = {
   glob: 'search',
   web_search: 'search',
   run_code: 'code',
+  cua_run_code: 'code',
+  cordis_package_inspect: 'read',
+  cordis_runtime_inspect: 'read',
 }
 
 /** Family titles, used when the tool name has no owned title. */
@@ -131,8 +134,55 @@ const TOOL_TITLES: Readonly<Record<string, string>> = {
   ask_user_question: 'Ask question',
   job_list: 'List background jobs',
   job_output: 'Read job output',
-  job_kill: 'Kill background job',
+  job_kill: 'Cancel background job',
   run_code: 'Code',
+  cordis_package_inspect: 'Query Cordis environment',
+  cordis_runtime_inspect: 'Query Cordis environment',
+  cordis_run: 'Run Cordis Plugin',
+  cordis_stop: 'Stop Cordis Plugin',
+  cordis_undefine: 'Remove Cordis Plugin',
+  cordis_inspect: 'Query Cordis environment',
+  cordis_inspect_list: 'Inspect providers',
+  cordis_inspect_query: 'Query runtime',
+  cordis_inspect_self: 'Inspect plugins',
+  create_goal: 'Create goal',
+  get_goal: 'View goal',
+  update_goal: 'Update goal',
+  schedule_create: 'Create automation task',
+  schedule_list: 'List automation tasks',
+  schedule_view: 'View automation task',
+  schedule_edit: 'Edit automation task',
+  schedule_delete: 'Delete automation task',
+  schedule_update: 'Update automation task',
+  workflow: 'Run workflow',
+  ralph: 'Run ralph loop',
+  session_event_read: 'Read event',
+  session_event_search: 'Search events',
+  session_event_trace: 'Trace event',
+  session_search: 'Search sessions',
+  session_trace: 'Trace session',
+  list_subagent_models: 'List models',
+  subagent: 'Create subagent',
+  subagent_fork: 'Fork subagent',
+  list_agents: 'List subagents',
+  send_message: 'Send message',
+  session_send_message: 'Send message',
+  interrupt_agent: 'Interrupt agent',
+  terminal_open: 'Open terminal',
+  terminal_read: 'Read terminal',
+  terminal_list: 'List terminals',
+  terminal_signal: 'Signal terminal',
+  terminal_close: 'Close terminal',
+  lsp: 'Query code symbols',
+  spawn_teammate: 'Create teammate',
+  team_task_create: 'Create team task',
+  team_task_get: 'Read team task',
+  team_task_update: 'Update team task',
+  team_task_list: 'List team tasks',
+  wait_agent: 'Waiting for messages…',
+  document_render: 'Render document',
+  document_convert: 'Convert document',
+  document_recalculate: 'Recalculate workbook',
 }
 
 /** Argument key preference per family; the first non-empty string wins. */

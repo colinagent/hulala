@@ -47,6 +47,9 @@ export const HULALA_IDENTITY = 'You are Hulala, an AI agent built on DeepSeek Ha
 /** The section name upstream registers; matched first because it is stable. */
 export const IDENTITY_SECTION = 'harness:identity'
 
+/** Upstream's placement for the identity section; kept when the fallback adds it. */
+const IDENTITY_ORDER = -1000
+
 /** Upstream's sentence, matching the installed registry's own text. */
 export const UPSTREAM_IDENTITY = 'You are an AI agent powered by DeepSeek Harness.'
 
@@ -75,7 +78,7 @@ export function rewriteIdentity(sections: AssembledSection[]): 'named' | 'senten
   // A Host whose registry predates the section, or a future one that drops it:
   // prepend rather than lose the product's name. No `{{…}}` groups are involved,
   // so interpolation is off and the sentence reaches the model verbatim.
-  sections.unshift({ name: IDENTITY_SECTION, text: HULALA_IDENTITY, interpolate: false })
+  sections.unshift({ name: IDENTITY_SECTION, text: HULALA_IDENTITY, interpolate: false, order: IDENTITY_ORDER })
   return 'added'
 }
 

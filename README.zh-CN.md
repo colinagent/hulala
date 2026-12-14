@@ -50,7 +50,7 @@ Neovim 和 ripgrep 随包自带，需要的 Node.js 也由安装器提供，先�
   `/connect`、`/api`、`/api/remote.mux`。
 - **插件就是 DSH 插件** —— `hulala plugin --profile tui add <包名>` 装进 Host 的 profile，
   没有 `node_modules`。
-- **Telegram 和飞书里也能对话** —— `hulala install bot` 把一段聊天挂到一个 Session 上，
+- **Telegram 和飞书里也能对话** —— 内置的 `@colinagent/hulala-bot` 插件把一段聊天挂到一个 Session 上，
   同一个 agent、同一个状态根目录也能从手机上回你。见[聊天机器人](#聊天机器人)。
 - **`Ctrl-V` 粘贴的是路径，和 pi 一样** —— 截图、Finder 里复制的文件或纯文本都按文本
   进入输入框。图片和复制来的文件先存到 Host 自己的临时目录
@@ -60,8 +60,10 @@ Neovim 和 ripgrep 随包自带，需要的 Node.js 也由安装器提供，先�
 - **窗口可以直接开在另一台机器上** —— `hulala ssh <host>` 把这个窗口开到那台机器的
   Host 上：alias 是你自己的 `~/.ssh/config`，密钥是你已经在用的，剪贴板是这一台的，
   而 shell 和 Neovim 在那边跑。见[窗口开到另一台机器上](#窗口开到另一台机器上)。
-- **Creator mode** —— agent 拿到 Host 自己 Cordis 面的只读视图和检查它的工具，能对着
-  活着的组合回答问题、扩展它。
+- **DSH 官方工具和技能都在** —— Standard Session 自带 DeepSeek Harness 的
+  `dsh-doc`、`dsh-upgrade-plugin`、`office` 技能，只读的 `cordis_inspect` 运行时检查、
+  `plugin_manager`、由 `office` 解锁的文档工具链、目标与定时任务。Hulala 启动 DSH 自己的
+  `web` profile，只补终端产品缺口。
 
 ## 不需要 tmux
 
@@ -146,7 +148,7 @@ hulala remote            # 列出 ~/.ssh/config 里的 alias
 | 拖动分割线 | 用指针做同一件事，两侧的线都可以拖 |
 | `Shift-PgUp` / `Shift-PgDn` | 翻终端列自己的历史 |
 | `↑` `↓` `j` `k` `Ctrl-P` `Ctrl-N` | 在列表里移动；`Tab` 补全，`Enter` 打开 |
-| `/` | 命令：`/help`、`/sessions`、`/new`、`/model`、`/thinking`、`/editor`、`/terminal`、`/nvim`、`/rail`、`/chat`、`/keys`、`/cancel`、`/quit` |
+| `/` | 命令：`/help`、`/sessions`、`/new`、`/model`、`/thinking`、`/plugins`、`/editor`、`/terminal`、`/nvim`、`/rail`、`/chat`、`/keys`、`/cancel`、`/quit` |
 
 每个面板一个键，这个键是一个循环：没拿到键盘的面板拿过键盘，拿到键盘的面板收起，收起的面板
 带着键盘回来。画面永远不会丢掉最后一块面板——那条会把唯一一块关掉的键只会告诉你不能关。
@@ -265,13 +267,15 @@ hulala plugin --profile tui list
 
 ### 聊天机器人
 
-第一方 bot 就是一个 Host 插件能长什么样：`@colinagent/hulala-bot` 把 Telegram、飞书
-（Lark）的一段会话挂到一个 Session 上，于是这边回你的 agent 也能从手机上回——同一个
-状态根目录、同一套权限，机器上不多开一个端口（Telegram 用长轮询，飞书用它自己的长连接，
-没有端口，也没有 token 交换）。
+第一方 bot 就是一个 Host 插件能长什么样：`@colinagent/hulala-bot` 随 Hulala 默认打包，
+并自动链接进默认的 `tui` profile，不需要单独安装。它把 Telegram、飞书（Lark）的一段
+会话挂到一个 Session 上，于是这边回你的 agent 也能从手机上回——同一个状态根目录、
+同一套权限，机器上不多开一个端口（Telegram 用长轮询，飞书用它自己的长连接，没有端口，
+也没有 token 交换）。
+
+全新 Host 在配置存在之前会让 bot 这一行保持关闭；写好配置并重启 Host 后自动启用：
 
 ```sh
-hulala install bot                                  # 装进 Host 的 profile
 hulala plugin --profile tui exec hulala-bot --init   # 写它的配置
 hulala host stop && hulala host start               # 重启之后就活着
 ```
@@ -281,22 +285,6 @@ hulala host stop && hulala host start               # 重启之后就活着
 GPL-3.0 仓库：[hulala-bot](https://github.com/colinagent/hulala-bot)，
 [中文说明](https://github.com/colinagent/hulala-bot/blob/main/docs/README.zh-CN.md)。
 
-
-## Creator mode
-
-默认关闭。打开之后，Host 会多一份自己 Cordis 面的只读视图，agent 拿到检查它的工具
-——于是你问到"现在装了什么"时，它读的是活的组合，而不是文档。它写的插件也是 Host 插件，
-和其他插件一样安装。上面那句话在这里是字面意思：你正在对话的
-东西，能扩展你正在打字的东西。
-
-```sh
-hulala creator on     # 然后 hulala host stop，让 Host 带着它重启
-hulala creator status
-hulala creator off    # 把这项能力从组合里移除
-```
-
-开关是 `<状态根目录>/config/creator.json`。关掉时会从已有 profile 里删掉那些行——
-能力是消失，不是闲置。
 
 ## 安装细节
 
@@ -312,8 +300,8 @@ hulala host stop        # 停掉守护进程（唯一能停掉它的东西）
 ```
 
 支持 `darwin-arm64`、`darwin-x64`、`linux-x64`、`linux-arm64`。Windows 尚未实现。
-Neovim 是包里自带的；Node.js 不是。`install.sh` 先用机器上已有的 Node.js 24.9+，
-没有就问你要不要装一个：Homebrew、`apt-get`、`apk` 能提供 24.9+ 就用它们，否则
+Neovim 是包里自带的；Node.js 不是。`install.sh` 先用机器上已有的 Node.js 24.22.3+，
+没有就问你要不要装一个：Homebrew、`apt-get`、`apk` 能提供 24.22.3+ 就用它们，否则
 从 nodejs.org 下载经过 SHA-256 校验的独立包，解到 `$HULALA_HOME/runtime/node`。
 管道安装且没有终端时它不会擅自改动机器，而是停下来说明缺什么。在终端里安装时，最后会问一句 `Start Hulala now? [Y/n]`，所以即使新注册的 `PATH` 还没被
 当前 shell 读到，第一次也能直接跑起来；脚本化安装用 `HULALA_NO_START=1` 跳过这个提问。

@@ -2,11 +2,13 @@
  * `hulala-api-startup` — the MCP servers the open Session will mount.
  *
  * The welcome block under the banner names what a Session loaded. Skills are a
- * Harness Remote already (`skills.list`), so they are not repeated here; MCP has
- * none — `@colinagent/dsh-mcp` mounts one `dsh-mcp-client` per Agent from two
- * documents and publishes no inventory — and this route is that answer.
+ * Harness Remote already (`skills.list`), so they are not repeated here. MCP has
+ * two sources: DeepSeek Harness's official `mcpManager` fleet (profile
+ * `servers` plus servers that installed plugins register) and Hulala's
+ * directory-scoped bridge (`@colinagent/dsh-mcp`), which reads two documents and
+ * mounts one `dsh-mcp-client` per Agent. This route is the union, by name only.
  *
- * The documents are resolved with the bundle's own `resolveRoster`, not with a
+ * The documents are resolved with the bridge's own `resolveRoster`, not with a
  * second reading of the merge rules, so the block cannot disagree with what
  * mounts: the same project override, the same `enabled: false`, the same
  * rejected entries. Reading them connects to nothing, which is the point of a
@@ -28,9 +30,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-mcp-manager'
+import type { McpManagedServerView } from '@deepseek-ai/dsh-mcp-manager/types'
 import { resolveRoster } from '@colinagent/dsh-mcp'
 import { readComposition } from './composition.ts'
-import type { HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-session-query'
@@ -96,6 +99,35 @@ export function startupMcpServers(input: {
 }
 
 /**
+ * The server names the official MCP manager will mount.
+ *
+ * The manager keeps removed entries in `list()` while their cleanup cannot be
+ * confirmed (`configured: false`) and reports entries the user switched off as
+ * `disabled`; neither is promised to a new Session's welcome block. Every other
+ * configured or plugin-registered entry is listed even when its connection is
+ * still starting or failed, because being configured is what a startup reminder
+ * is about.
+ * @param views - the manager's current `list()` snapshot.
+ * @returns sorted server names.
+ */
+export function startupManagedMcpServers(views: readonly McpManagedServerView[]): string[] {
+  return views
+    .filter(view => view.configured && view.status.state !== 'disabled')
+    .map(view => view.name)
+    .sort((left, right) => left.localeCompare(right))
+}
+
+/**
+ * Merge the official manager's names with the directory-scoped roster.
+ * @param managed - names from {@link startupManagedMcpServers}.
+ * @param local - names from {@link startupMcpServers}.
+ * @returns every name once, sorted.
+ */
+export function mergeStartupMcpServers(managed: readonly string[], local: readonly string[]): string[] {
+  return [...new Set([...managed, ...local])].sort((left, right) => left.localeCompare(right))
+}
+
+/**
  * Parse one MCP document.
  *
  * A missing file and a file that is not JSON are both "no servers": the block is
@@ -137,10 +169,9 @@ export const name = 'hulala-api-startup'
 /** Cordis plugin object loaded by the Host assembly. */
 export const apiStartupPlugin = {
   name,
-  inject: ['webServer', 'connection', 'sessionQuery', 'workingDirectory'],
+  inject: ['webServer', 'sessionQuery', 'workingDirectory'],
   apply(ctx: Context): void {
     const webServer = ctx.get('webServer') as WebServer
-    const connection = ctx.get('connection') as HostConnectionService
     const sessionQuery = ctx.sessionQuery
     const workingDirectory = ctx.workingDirectory
     // Resolved once, from this process: the documents belong to the machine the
@@ -152,12 +183,6 @@ export const apiStartupPlugin = {
         kind: 'exact',
         path: '/api/startup',
         handler: async (request: IncomingMessage, response: ServerResponse) => {
-          const rejection = connection.requestRejection({ headers: request.headers })
-          if (rejection !== undefined) {
-            response.writeHead(rejection, { 'content-type': 'text/plain' })
-            response.end('Unauthorized')
-            return
-          }
           if (request.method !== 'GET') {
             respond(response, 405, { message: 'GET only' })
             return
@@ -169,9 +194,19 @@ export const apiStartupPlugin = {
           }
           // The directory is a property of the Session, so it is read from there:
           // a cold Session is observed from its log, not resumed for a reminder.
-          const cwd = await sessionQuery
-            .inspectSession(session, value => workingDirectory.get(value))
-            .catch(() => undefined)
+          let cwd: string | undefined
+          try {
+            const observation = await sessionQuery.observeSession(session)
+            try {
+              cwd = observation.projections?.values.workingDirectory
+                ?? observation.header.cwd
+                ?? workingDirectory.defaultDirectory
+            } finally {
+              observation[Symbol.dispose]()
+            }
+          } catch {
+            cwd = undefined
+          }
           if (cwd === undefined) {
             respond(response, 404, { message: 'session not found' })
             return
@@ -190,7 +225,10 @@ export const apiStartupPlugin = {
             state: row.state,
           }))
           try {
-            respond(response, 200, { mcp: startupMcpServers({ user, project, cwd, home }), problems })
+            const manager = ctx.get('mcpManager')
+            const managed = manager === undefined ? [] : startupManagedMcpServers(manager.list())
+            const local = startupMcpServers({ user, project, cwd, home })
+            respond(response, 200, { mcp: mergeStartupMcpServers(managed, local), problems })
           } catch (error) {
             respond(response, 500, { message: error instanceof Error ? error.message : String(error) })
           }

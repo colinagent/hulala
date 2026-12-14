@@ -326,7 +326,7 @@ export async function ensureRuntimeDependencies(
       await writeMarker(runtime, { source: 'npm', lockSha256: assets.lock.sha256 })
       return { source: 'npm' }
     }
-    if (assets.pack === undefined) throw new Error(`Hulala could not install its dependencies with npm (${failure}). Install Node.js 24.9+ with npm and run the install command again.`)
+    if (assets.pack === undefined) throw new Error(`Hulala could not install its dependencies with npm (${failure}). Install Node.js 24.22.3+ with npm and run the install command again.`)
     log(`${failure}; using the release runtime pack instead.`)
     const archive = join(work, 'runtime.tar.gz')
     await download(assets.pack.url, archive, assets.pack.sha256)

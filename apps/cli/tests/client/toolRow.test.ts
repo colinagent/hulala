@@ -259,3 +259,21 @@ test('a command row knows whether its summary already is the command', () => {
   const stopped = toolRow({ name: 'bash', args: JSON.stringify({ command: 'pwd' }), result: '', errorCode: 'interrupted' })
   expect(stopped).toMatchObject({ state: 'stopped', summary: 'Stopped', summaryIsCommand: false })
 })
+
+test('official 0.3.0 tools keep their upstream families and titles', () => {
+  expect(toolRow({
+    name: 'cordis_package_inspect',
+    args: JSON.stringify({ package: '@deepseek-ai/dsh-agent' }),
+    result: 'inspected',
+  })).toMatchObject({ variant: 'read', title: 'Query Cordis environment' })
+  expect(toolRow({ name: 'cordis_inspect_list', args: '{}', result: 'providers' }))
+    .toMatchObject({ variant: 'others', title: 'Inspect providers' })
+  expect(toolRow({ name: 'cordis_inspect', args: JSON.stringify({ name: 'tools' }), result: 'ok' }).title)
+    .toBe('Query Cordis environment')
+  expect(toolRow({ name: 'create_goal', args: JSON.stringify({ objective: 'Ship 0.3.0' }), result: 'ok' }).title)
+    .toBe('Create goal')
+  expect(toolRow({ name: 'document_render', args: JSON.stringify({ input: 'docs/deck.pptx' }), result: 'ok' }))
+    .toMatchObject({ variant: 'others', title: 'Render document', summary: 'docs/deck.pptx' })
+  expect(toolRow({ name: 'cua_run_code', args: JSON.stringify({ code: 'return 1', description: 'Probe' }), result: '1' }))
+    .toMatchObject({ variant: 'code', title: 'Code', summary: 'Probe', body: 'return 1' })
+})

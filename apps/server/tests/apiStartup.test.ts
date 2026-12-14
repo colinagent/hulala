@@ -12,7 +12,13 @@
  */
 import { expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { mcpDocumentPaths, startupMcpServers } from '../src/plugins/apiStartup.ts'
+import type { McpManagedServerView } from '@deepseek-ai/dsh-mcp-manager/types'
+import {
+  mcpDocumentPaths,
+  mergeStartupMcpServers,
+  startupManagedMcpServers,
+  startupMcpServers,
+} from '../src/plugins/apiStartup.ts'
 
 const HOME = '/home/colin'
 const CWD = '/work/hulala'
@@ -68,4 +74,20 @@ test('the documents are read from the bundle\'s own two locations', () => {
     user: join(HOME, '.agents', 'mcp.json'),
     project: join(CWD, '.agents', 'mcp.json'),
   })
+})
+
+test('official MCP manager entries join the list, excluding disabled and removed ones', () => {
+  const views: McpManagedServerView[] = [
+    { name: 'linear', configured: true, status: { state: 'connected', toolCount: 2, connectedAt: 1 } },
+    { name: 'docs', configured: true, status: { state: 'disabled' } },
+    { name: 'plugin-server', configured: true, status: { state: 'connecting', attempt: 0 } },
+    { name: 'failed-start', configured: true, status: { state: 'failed', reason: 'load', lastError: 'boom' } },
+    { name: 'removed', configured: false, status: { state: 'failed', reason: 'cleanup', result: { closeConfirmed: false } } },
+  ]
+  expect(startupManagedMcpServers(views)).toEqual(['failed-start', 'linear', 'plugin-server'])
+})
+
+test('the official and directory-scoped servers merge without duplicates', () => {
+  expect(mergeStartupMcpServers(['linear', 'shared'], ['shared', 'memory']))
+    .toEqual(['linear', 'memory', 'shared'])
 })

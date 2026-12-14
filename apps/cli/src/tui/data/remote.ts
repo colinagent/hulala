@@ -10,14 +10,16 @@
 import { Context } from '@deepseek-ai/cordis'
 import { apply as gatewayClient } from '@deepseek-ai/dsh-api-gateway/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/types'
-import type { ModelCatalog, PromptContentPart, SessionControlFrame, SessionFollowFrame, SessionPromptRequest, SessionSelectModelRequest, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { PromptContentPart, SessionControlFrame, SessionFollowFrame, SessionPromptRequest, SessionSelectModelRequest, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller/types'
 import SessionRemote from '@deepseek-ai/dsh-api-session-controller/remote'
 import SettingsRemote from '@deepseek-ai/dsh-api-settings-controller/remote'
 import WorkspaceRemote from '@deepseek-ai/dsh-api-workspace-controller/remote'
 import type { WorkspaceCreateRequest } from '@deepseek-ai/dsh-api-workspace-controller/types'
 import { installConnection, type ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import CommandsRemote from '@deepseek-ai/dsh-commands/remote'
-import type { CommandDefinitionId } from '@deepseek-ai/dsh-commands/brand'
+import CuaRemote from '@deepseek-ai/dsh-cua/remote'
+import type { CommandDefinitionId } from '@deepseek-ai/dsh-commands/types'
 import type { AssistantStreamRecord, LlmConfigurableProvider } from '@deepseek-ai/dsh-llm'
 import { expandAssistantStream } from '@deepseek-ai/dsh-llm'
 import LlmRemote from '@deepseek-ai/dsh-llm/remote'
@@ -31,6 +33,7 @@ import type { WorkspaceDirectoryListing, WorkspaceFileStat, WorkspaceFileText } 
 import type {} from '@deepseek-ai/dsh-user-approval/types'
 import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
 import UserQuestionsRemote from '@deepseek-ai/dsh-user-questions/remote'
+import WebRemote from '@deepseek-ai/dsh-web/remote'
 import { exchangeConnection, type HostAttachment } from '../../hostAttach.js'
 import { webSocketClass } from './websocket.js'
 import { createEditorChannel, type EditorChannel } from './editorChannel.js'
@@ -182,6 +185,119 @@ export interface TerminalPermissionCatalog {
   options: readonly TerminalPermissionPreset[]
   defaultOptions: readonly TerminalPermissionPreset[]
   defaultPreset: string
+}
+
+/** One JSON value accepted by a profile settings mutation. */
+export type TerminalPluginSettingValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly TerminalPluginSettingValue[]
+  | { readonly [key: string]: TerminalPluginSettingValue }
+
+/** One path-addressed edit to a profile settings namespace. */
+export type TerminalPluginSettingOperation =
+  | { readonly op: 'set'; readonly path: readonly string[]; readonly value: TerminalPluginSettingValue }
+  | { readonly op: 'unset'; readonly path: readonly string[] }
+
+/** One provider/model route stored in the Subagent model selection setting. */
+export interface TerminalSubagentModelRoute {
+  readonly provider: string
+  readonly model: string
+}
+
+/** One model route offered by the live model catalogue. */
+export interface TerminalSubagentModelOption extends TerminalSubagentModelRoute {
+  readonly providerName: string
+  readonly modelName: string
+  readonly available: boolean
+}
+
+/** One registered web search or fetch provider. */
+export interface TerminalWebProviderOption {
+  readonly id: string
+  readonly title?: string
+}
+
+/** Billing choice for a DeepSeek Search or Fetch API capability. */
+export type TerminalWebBilling = 'auto' | 'account' | 'api-key'
+
+/** macOS permission key Computer use can request. */
+export type TerminalCuaPermission = 'accessibility' | 'screenRecording'
+
+/** Native Computer use permission observation. */
+export type TerminalCuaStatus =
+  | {
+    readonly platform: 'darwin'
+    readonly accessibility: boolean
+    readonly screenRecording: boolean
+    readonly helperName?: string
+    readonly applicationName?: string
+  }
+  | {
+    readonly platform: 'windows'
+    readonly sessionLocked: boolean | null
+    readonly captureAvailable: boolean
+    readonly elevated: boolean
+    readonly helperName?: string
+  }
+
+/** One settings section's identity and optimistic-concurrency revision. */
+export interface TerminalSettingsSection {
+  readonly namespace: string
+  readonly revision: number
+}
+
+/**
+ * Built-in plugin settings as the Host resolves them.
+ *
+ * Each section is absent when the Host does not serve its namespace; the
+ * terminal then omits that built-in plugin just as the Web plugin settings
+ * page omits an unloaded plugin. Values are the Host's resolved defaults when
+ * the user has not overridden them.
+ */
+export interface TerminalPluginSettings {
+  readonly writable: boolean
+  readonly subagent?: TerminalSettingsSection & {
+    readonly maxDepth: number
+    readonly maxActiveSubagents: number
+  }
+  readonly subagentModels?: TerminalSettingsSection & {
+    readonly enabled: boolean
+    readonly allowedModels: readonly TerminalSubagentModelRoute[]
+    readonly defaultModel?: TerminalSubagentModelRoute
+    readonly options: readonly TerminalSubagentModelOption[]
+  }
+  readonly web?: TerminalSettingsSection & {
+    readonly searchProvider?: string
+    readonly fetchProvider?: string
+    readonly searchOptions: readonly TerminalWebProviderOption[]
+    readonly fetchOptions: readonly TerminalWebProviderOption[]
+    readonly api?: TerminalSettingsSection & {
+      readonly count: number
+      readonly searchBilling: TerminalWebBilling
+      readonly fetchBilling: TerminalWebBilling
+    }
+    readonly legacy?: TerminalSettingsSection & {
+      readonly maxUses: number
+    }
+  }
+  readonly agentLoop?: TerminalSettingsSection & {
+    readonly maxParallelToolCalls: number
+  }
+  readonly shell?: TerminalSettingsSection & {
+    readonly timeoutMs: number
+    readonly maxOutputBytes: number
+  }
+  readonly cua?: TerminalSettingsSection & {
+    readonly enabled: boolean
+    readonly blockSystemInput: boolean
+    readonly blockPreview: boolean
+    readonly blockAnimations: boolean
+    readonly status?: TerminalCuaStatus
+    readonly statusError?: string
+  }
 }
 
 /**
@@ -687,6 +803,22 @@ export interface TerminalBackend {
   /** Write the new-session default; it applies to Sessions created afterwards. */
   setDefaultPermission(preset: string): Promise<void>
   /**
+   * Built-in plugin settings served by the Host: Subagent, web search/fetch,
+   * agent loop, shell and Computer use, including Computer use permissions.
+   * Absent on a backend that serves no settings surface (a fake Host in a test).
+   */
+  pluginSettings?(): Promise<TerminalPluginSettings>
+  /** Persist one revision-fenced settings edit; resolves after the Host accepts it. */
+  mutatePluginSettings?(
+    namespace: string,
+    operations: readonly TerminalPluginSettingOperation[],
+    expectedRevision: number,
+  ): Promise<void>
+  /** Open the native Computer use permission guide/settings for one macOS permission. */
+  cuaRequestPermission?(permission: TerminalCuaPermission, locale: string): Promise<void>
+  /** Open macOS System Settings for one Computer use permission. */
+  cuaOpenSettings?(permission: TerminalCuaPermission, locale: string): Promise<void>
+  /**
    * Every slash command this Session's agent offers.
    *
    * Read from the Host instead of a client table so a plugin row the composition
@@ -743,6 +875,58 @@ export interface TerminalBackend {
    */
   onSessionList(handler: (event: SessionListEvent) => void): () => void
   close(): Promise<void>
+}
+
+/** Read a plain object out of an untyped settings JSON value. */
+function settingObject(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {}
+}
+
+/** Read one settings field with its expected primitive type and fallback. */
+function settingNumber(record: Record<string, unknown>, key: string, fallback: number): number {
+  const value = record[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+function settingBoolean(record: Record<string, unknown>, key: string, fallback: boolean): boolean {
+  const value = record[key]
+  return typeof value === 'boolean' ? value : fallback
+}
+
+function settingString(record: Record<string, unknown>, key: string): string | undefined {
+  const value = record[key]
+  return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+function settingBilling(record: Record<string, unknown>, key: string, fallback: TerminalWebBilling): TerminalWebBilling {
+  const value = record[key]
+  return value === 'auto' || value === 'account' || value === 'api-key' ? value : fallback
+}
+
+function settingRoute(value: unknown): TerminalSubagentModelRoute | undefined {
+  const record = settingObject(value)
+  const provider = settingString(record, 'provider')
+  const model = settingString(record, 'model')
+  return provider === undefined || model === undefined ? undefined : { provider, model }
+}
+
+function settingRoutes(value: unknown): TerminalSubagentModelRoute[] {
+  if (!Array.isArray(value)) return []
+  const routes: TerminalSubagentModelRoute[] = []
+  for (const entry of value) {
+    const route = settingRoute(entry)
+    if (route !== undefined) routes.push(route)
+  }
+  return routes
+}
+
+/** Narrow a settings namespace view's resolved value to a plain object. */
+function namespaceValue(described: { namespaces: readonly { ns: string; revision: number; value: unknown }[] }, name: string): { revision: number; value: Record<string, unknown> } | undefined {
+  const view = described.namespaces.find(candidate => candidate.ns === name)
+  if (view === undefined) return undefined
+  return { revision: view.revision, value: settingObject(view.value) }
 }
 
 /** Unwrap one Host Remote result or throw its stable failure. */
@@ -1207,6 +1391,8 @@ export async function createHostBackend(attachment: HostAttachment, context?: Co
   await ctx.remote.$mount(WorkspaceRemote)
   await ctx.remote.$mount(LlmRemote)
   await ctx.remote.$mount(SettingsRemote)
+  await ctx.remote.$mount(WebRemote)
+  await ctx.remote.$mount(CuaRemote)
   await ctx.remote.$mount(CommandsRemote)
   await ctx.remote.$mount(PermissionPresetsRemote)
   // Timed questions: the claim stream and the late answer are both Remote
@@ -1841,7 +2027,7 @@ export async function createHostBackend(attachment: HostAttachment, context?: Co
     },
 
     async modelCatalog() {
-      return catalogOf(unwrap(await ctx.remote.session.modelCatalog()))
+      return catalogOf(unwrap(await ctx.remote.models.catalog()))
     },
 
     async selectModel(sessionId, selection: TerminalModel) {
@@ -1913,6 +2099,202 @@ export async function createHostBackend(attachment: HostAttachment, context?: Co
         [{ op: 'set', path: ['defaultPreset'], value: preset }],
         namespace.revision,
       ))
+    },
+
+    async pluginSettings() {
+      const described = unwrap(await ctx.remote.settings.describe())
+      const section = namespaceValue(described, 'subagent')
+      const subagent = section === undefined
+        ? undefined
+        : {
+            namespace: 'subagent',
+            revision: section.revision,
+            maxDepth: settingNumber(section.value, 'maxDepth', 1),
+            maxActiveSubagents: settingNumber(section.value, 'maxActiveSubagents', 8),
+          }
+      const modelSection = namespaceValue(described, 'subagent-model-selection-settings')
+      let modelOptions: TerminalSubagentModelOption[] = []
+      if (modelSection !== undefined) {
+        try {
+          const catalog = unwrap(await ctx.remote.models.catalog())
+          modelOptions = catalog.groups.flatMap(group => group.models.map(model => ({
+            provider: group.id,
+            model: model.id,
+            providerName: group.name,
+            modelName: model.name,
+            available: true,
+          })))
+        } catch {
+          // A catalogue failure keeps saved routes visible as unavailable below.
+        }
+      }
+      const allowedModels = modelSection === undefined ? [] : settingRoutes(modelSection.value.allowedModels)
+      const defaultModel = modelSection === undefined ? undefined : settingRoute(modelSection.value.defaultModel)
+      if (modelSection !== undefined) {
+        const known = new Set(modelOptions.map(option => `${option.provider}\0${option.model}`))
+        for (const route of [...allowedModels, ...(defaultModel === undefined ? [] : [defaultModel])]) {
+          const key = `${route.provider}\0${route.model}`
+          if (known.has(key)) continue
+          known.add(key)
+          modelOptions.push({
+            ...route,
+            providerName: route.provider,
+            modelName: route.model,
+            available: false,
+          })
+        }
+      }
+      const subagentModels = modelSection === undefined
+        ? undefined
+        : {
+            namespace: 'subagent-model-selection-settings',
+            revision: modelSection.revision,
+            enabled: settingBoolean(modelSection.value, 'enabled', false),
+            allowedModels,
+            ...(defaultModel === undefined ? {} : { defaultModel }),
+            options: modelOptions,
+          }
+      const webSection = namespaceValue(described, 'web')
+      const apiSection = namespaceValue(described, 'web-deepseek-api')
+      const legacySection = namespaceValue(described, 'web-search-deepseek')
+      let searchOptions: TerminalWebProviderOption[] = [
+        { id: 'deepseek-search-api' },
+        { id: 'deepseek-official' },
+      ]
+      let fetchOptions: TerminalWebProviderOption[] = [
+        { id: 'http' },
+        { id: 'deepseek-fetch-api' },
+      ]
+      try {
+        const providers = unwrap(await ctx.remote.web.listProviders())
+        const narrow = (entries: readonly { id: string; title?: string }[]): TerminalWebProviderOption[] =>
+          entries.map(entry => ({ id: entry.id, ...(entry.title === undefined ? {} : { title: entry.title }) }))
+        if (providers.search.length > 0) searchOptions = narrow(providers.search)
+        if (providers.fetch.length > 0) fetchOptions = narrow(providers.fetch)
+      } catch {
+        // Fall back to the official provider ids when the web seam is absent.
+      }
+      const ensureSelected = (
+        options: TerminalWebProviderOption[],
+        selected: string | undefined,
+      ): TerminalWebProviderOption[] => selected === undefined || options.some(option => option.id === selected)
+        ? options
+        : [...options, { id: selected }]
+      const searchProvider = webSection === undefined ? undefined : settingString(webSection.value, 'searchProvider')
+      const fetchProvider = webSection === undefined ? undefined : settingString(webSection.value, 'fetchProvider')
+      const web = webSection === undefined
+        ? undefined
+        : {
+            namespace: 'web',
+            revision: webSection.revision,
+            ...(searchProvider === undefined ? {} : { searchProvider }),
+            ...(fetchProvider === undefined ? {} : { fetchProvider }),
+            searchOptions: ensureSelected(searchOptions, searchProvider),
+            fetchOptions: ensureSelected(fetchOptions, fetchProvider),
+            ...(apiSection === undefined
+              ? {}
+              : {
+                  api: {
+                    namespace: 'web-deepseek-api',
+                    revision: apiSection.revision,
+                    count: settingNumber(apiSection.value, 'count', 10),
+                    searchBilling: settingBilling(apiSection.value, 'searchBilling', 'auto'),
+                    fetchBilling: settingBilling(apiSection.value, 'fetchBilling', 'auto'),
+                  },
+                }),
+            ...(legacySection === undefined
+              ? {}
+              : {
+                  legacy: {
+                    namespace: 'web-search-deepseek',
+                    revision: legacySection.revision,
+                    maxUses: settingNumber(legacySection.value, 'maxUses', 5),
+                  },
+                }),
+          }
+      const loopSection = namespaceValue(described, 'agent-loop')
+      const agentLoop = loopSection === undefined
+        ? undefined
+        : {
+            namespace: 'agent-loop',
+            revision: loopSection.revision,
+            maxParallelToolCalls: settingNumber(loopSection.value, 'maxParallelToolCalls', 10),
+          }
+      const bashShell = namespaceValue(described, 'bash-sandbox')
+      const pwshShell = namespaceValue(described, 'pwsh-sandbox')
+      const shellSection = bashShell ?? pwshShell
+      const shell = shellSection === undefined
+        ? undefined
+        : {
+            namespace: bashShell === undefined ? 'pwsh-sandbox' : 'bash-sandbox',
+            revision: shellSection.revision,
+            timeoutMs: settingNumber(shellSection.value, 'timeoutMs', 60_000),
+            maxOutputBytes: settingNumber(shellSection.value, 'maxOutputBytes', 64_000),
+          }
+      const cuaSection = namespaceValue(described, 'ui-cua')
+      const cuaEnabled = cuaSection === undefined ? false : settingBoolean(cuaSection.value, 'enabled', false)
+      let status: TerminalCuaStatus | undefined
+      let statusError: string | undefined
+      if (cuaSection !== undefined && cuaEnabled) {
+        try {
+          const raw = unwrap(await ctx.remote.cuaAccess.systemStatus())
+          if (raw.platform === 'darwin') {
+            status = {
+              platform: 'darwin',
+              accessibility: raw.accessibility,
+              screenRecording: raw.screenRecording,
+              ...(raw.helper.name === undefined ? {} : { helperName: raw.helper.name }),
+              ...(raw.launchApplication?.name === undefined ? {} : { applicationName: raw.launchApplication.name }),
+            }
+          } else {
+            status = {
+              platform: 'windows',
+              sessionLocked: raw.sessionLocked,
+              captureAvailable: raw.captureAvailable,
+              elevated: raw.elevated,
+              ...(raw.helper.name === undefined ? {} : { helperName: raw.helper.name }),
+            }
+          }
+        } catch (caught) {
+          statusError = caught instanceof Error ? caught.message : String(caught)
+        }
+      }
+      const cua = cuaSection === undefined
+        ? undefined
+        : {
+            namespace: 'ui-cua',
+            revision: cuaSection.revision,
+            enabled: cuaEnabled,
+            blockSystemInput: settingBoolean(cuaSection.value, 'blockSystemInput', true),
+            blockPreview: settingBoolean(cuaSection.value, 'blockPreview', false),
+            blockAnimations: settingBoolean(cuaSection.value, 'blockAnimations', false),
+            ...(status === undefined ? {} : { status }),
+            ...(statusError === undefined ? {} : { statusError }),
+          }
+      return {
+        writable: described.writable,
+        ...(subagent === undefined ? {} : { subagent }),
+        ...(subagentModels === undefined ? {} : { subagentModels }),
+        ...(web === undefined ? {} : { web }),
+        ...(agentLoop === undefined ? {} : { agentLoop }),
+        ...(shell === undefined ? {} : { shell }),
+        ...(cua === undefined ? {} : { cua }),
+      }
+    },
+
+    async mutatePluginSettings(namespace, operations, expectedRevision) {
+      const wire = operations.map(operation => operation.op === 'set'
+        ? { op: 'set' as const, path: [...operation.path], value: operation.value as never }
+        : { op: 'unset' as const, path: [...operation.path] })
+      unwrap(await ctx.remote.settings.mutate(namespace, wire, expectedRevision))
+    },
+
+    async cuaRequestPermission(permission, locale) {
+      unwrap(await ctx.remote.cuaAccess.requestPermission(permission, locale))
+    },
+
+    async cuaOpenSettings(permission, locale) {
+      unwrap(await ctx.remote.cuaAccess.openSettings(permission, locale))
     },
 
     async loginProviders() {

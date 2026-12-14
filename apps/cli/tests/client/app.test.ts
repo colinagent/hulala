@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { CommandDefinitionId } from '@deepseek-ai/dsh-commands/brand'
+import { CommandDefinitionId } from '@deepseek-ai/dsh-commands'
 import { resetCapabilitiesCache, setCapabilities, setImageTranscoder } from '@earendil-works/pi-tui'
 import { LOGO_PNG_BASE64 } from '../../src/brand/logoPng.js'
 import { JPEG_BYTES } from './imageFixtures.js'

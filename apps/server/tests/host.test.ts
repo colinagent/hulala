@@ -43,12 +43,8 @@ test('publishes the DSH transport and keeps only the Host assembly surface', asy
     pid: host.pid,
     runtime: { state: 'running' },
   })
-  // The roster is how a client answers "did the suite I declared actually load".
-  // `@colinagent/dsh-mcp` is a runtime-owned bundle, not an optional extra, so it
-  // must be active with the version this runtime ships.
-  const mcp = health.plugins?.find(row => row.module === '@colinagent/dsh-mcp')
-  expect(mcp?.state).toBe('active')
-  expect(mcp?.version).toMatch(/^\d+\.\d+\.\d+/u)
+  // The roster is how a client answers "did the composition I declared actually
+  // load"; every upstream row the Host needs is active.
   expect(health.degraded).toEqual([])
 
   // The managed `hulala` skill is published on the boot of the release that

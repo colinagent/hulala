@@ -38,15 +38,15 @@ test('the launcher starts the Node the installer supplied inside the state root'
   const root = await mkdtemp(join(tmpdir(), 'hulala launcher node '))
   try {
     const { state, command } = await installed(root)
-    const node = join(state, 'runtime/node/node-v24.9.0-test/bin/node')
-    await place(node, runtime('v24.9.0'))
-    await writeFile(join(state, 'runtime/node/CURRENT'), 'node-v24.9.0-test\n')
+    const node = join(state, 'runtime/node/node-v24.22.3-test/bin/node')
+    await place(node, runtime('v24.22.3'))
+    await writeFile(join(state, 'runtime/node/CURRENT'), 'node-v24.22.3-test\n')
     const result = Bun.spawnSync([command, 'status'], { stdout: 'pipe', stderr: 'pipe' })
     expect(result.stderr.toString()).toBe('')
     expect(result.exitCode).toBe(0)
     // The supplied runtime wins over the machine's own, and it is handed the
     // JavaScript program instead of the version directory's shebang script.
-    expect(result.stdout.toString()).toContain(`runtime v24.9.0 ${join(state, 'runtime/client/launcher.mjs')} status`)
+    expect(result.stdout.toString()).toContain(`runtime v24.22.3 ${join(state, 'runtime/client/launcher.mjs')} status`)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
@@ -57,12 +57,12 @@ test('the launcher prefers the stable entry point beside CURRENT', async () => {
     // An older installer only wrote the version directory; the stable entry
     // point is preferred because its directory also holds the npm script the
     // release install needs.
-    await place(join(state, 'runtime/node/node-v24.9.0-test/bin/node'), runtime('v24.9.0-version-dir'))
-    await place(join(state, 'runtime/node/bin/node'), runtime('v24.9.0-stable'))
-    await writeFile(join(state, 'runtime/node/CURRENT'), 'node-v24.9.0-test\n')
+    await place(join(state, 'runtime/node/node-v24.22.3-test/bin/node'), runtime('v24.22.3-version-dir'))
+    await place(join(state, 'runtime/node/bin/node'), runtime('v24.22.3-stable'))
+    await writeFile(join(state, 'runtime/node/CURRENT'), 'node-v24.22.3-test\n')
     const result = Bun.spawnSync([command], { stdout: 'pipe', stderr: 'pipe' })
     expect(result.exitCode).toBe(0)
-    expect(result.stdout.toString()).toContain('runtime v24.9.0-stable')
+    expect(result.stdout.toString()).toContain('runtime v24.22.3-stable')
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
@@ -70,10 +70,13 @@ test('the launcher skips a runtime below the DSH floor and falls back to node on
   const root = await mkdtemp(join(tmpdir(), 'hulala launcher stale '))
   try {
     const { state, command } = await installed(root)
-    // 22.13 was the old floor; DeepSeek Harness needs 24.9, so it must be skipped.
+    // 22.13 was an old floor; DeepSeek Harness needs 24.22.3, so it must be skipped.
     await place(join(state, 'runtime/node/node-v22.13.0-test/bin/node'), runtime('v22.13.0'))
     await writeFile(join(state, 'runtime/node/CURRENT'), 'node-v22.13.0-test\n')
-    const result = Bun.spawnSync([command], { stdout: 'pipe', stderr: 'pipe' })
+    const nodeBin = join(root, 'node-bin')
+    const hostNode = Bun.which('node') ?? process.execPath
+    await place(join(nodeBin, 'node'), `#!/bin/sh\nif [ "$#" -eq 1 ] && [ "$1" = "--version" ]; then echo v24.22.3; exit 0; fi\nexec "${hostNode}" "$@"\n`)
+    const result = Bun.spawnSync([command], { stdout: 'pipe', stderr: 'pipe', env: { ...process.env, PATH: `${nodeBin}:${process.env.PATH ?? ''}` } })
     expect(result.exitCode).toBe(0)
     expect(result.stdout.toString().trim()).toBe('running 1.0.0')
   } finally { await rm(root, { recursive: true, force: true }) }
@@ -89,7 +92,7 @@ test('the launcher explains itself when no runtime can be found', async () => {
     for (const name of ['cat', 'dirname', 'readlink']) await symlink(join('/bin', name), join(bin, name))
     const result = Bun.spawnSync([command], { stdout: 'pipe', stderr: 'pipe', env: { PATH: bin, HOME: root } })
     expect(result.exitCode).toBe(1)
-    expect(result.stderr.toString()).toContain('Hulala needs Node.js 24.9 or newer')
+    expect(result.stderr.toString()).toContain('Hulala needs Node.js 24.22.3 or newer')
     expect(result.stderr.toString()).toContain('curl -fsSL https://hulala.ai/install.sh | sh')
   } finally { await rm(root, { recursive: true, force: true }) }
 })

@@ -13,7 +13,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { apply as connectionPlugin } from '@deepseek-ai/dsh-client-connection'
-import { WebServer, isLoopbackHost } from '@deepseek-ai/dsh-host-webserver'
+import { WebServer, isLoopbackHost, type WebEntryUrl } from '@deepseek-ai/dsh-host-webserver'
 import { HOST_DAEMON_PROTOCOL, type ConnectionDescriptor } from '@hulala/desktop-contracts'
 import type { HulalaPaths } from '@hulala/desktop-contracts'
 import { ensureHulalaPaths, type ServerConfig } from '../config.ts'
@@ -82,11 +82,21 @@ export async function apply(ctx: Context, config: ServerConfig): Promise<void> {
   const connection = ctx.get('connection')
   if (connection === undefined) throw new Error('Hulala Host has no Connection transport')
 
-  // The launch token stays inside DSH; read it back from the authenticated URL
-  // rather than minting a second credential the transport would reject.
+  // The launch token stays inside DSH: the authentication-token row publishes
+  // it only as a signed entry URL through the public `webserver/entry-url`
+  // collector, so read it back from there rather than minting a second
+  // credential the transport would reject.
   const httpUrl = webServer.getOrigin()
-  const authenticated = new URL(connection.authenticatedUrl(httpUrl))
-  const token = authenticated.searchParams.get('token')
+  const entries: WebEntryUrl[] = []
+  ctx.emit(webServer, 'webserver/entry-url', httpUrl, entries)
+  const origin = new URL(httpUrl)
+  const tokenEntry = entries.find((entry) => {
+    const url = new URL(entry.url)
+    return url.origin === origin.origin
+      && url.searchParams.getAll('token').length === 1
+      && Boolean(url.searchParams.get('token'))
+  })
+  const token = tokenEntry === undefined ? null : new URL(tokenEntry.url).searchParams.get('token')
   if (token === null || token.length < 32) throw new Error('Hulala Host could not read the Harness launch token')
 
   const instanceId = crypto.randomUUID()
@@ -114,6 +124,7 @@ export async function apply(ctx: Context, config: ServerConfig): Promise<void> {
     () => webServer.register({
       kind: 'exact',
       path: '/health',
+      auth: 'anonymous',
       handler: (_request, response) => {
         // Read on every request, not captured at boot: an entry can fail after
         // startup, and a roster frozen at readiness would keep reporting a

@@ -7,13 +7,13 @@ dependency retains its upstream license.
 
 - Project: https://github.com/deepseek-ai/deepseek-harness
 - Packages: `@deepseek-ai/dsh`, Agent/session/API/Web packages, Cordis and Schemastery
-- Harness version: `0.2.2-rc.1`
+- Harness version: `0.3.0-rc.2`
 - License: MIT
 
 ## Cordis stack
 
 - Project source: the Cordis packages distributed with DeepSeek Harness
-- Packages: Cordis `4.1.0`, loader/include/group/hmr `1.1.0`, timer `1.2.0`
+- Packages: Cordis `4.2.0`, loader/include/group/hmr `1.2.0`, timer `1.3.0`
 - License: MIT
 
 ## Undici

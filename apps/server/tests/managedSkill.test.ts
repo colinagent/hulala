@@ -35,7 +35,24 @@ test('the first boot writes the skill where DSH scans for it', async () => {
   const text = await readFile(result.path, 'utf8')
   expect(text.startsWith('---\nname: hulala\n')).toBe(true)
   expect(text).toContain('hulala-version: "0.3.39"')
-  // The three projects the skill exists to describe.
+  // The official DSH features arrive through the upstream profile; the skill
+  // tells the model to use them instead of claiming Hulala reimplements them.
+  expect(text).toContain('## Official DeepSeek Harness prompts, skills and plugins')
+  expect(text).toContain('`dsh-doc`')
+  expect(text).toContain('`dsh-upgrade-plugin`')
+  expect(text).toContain('`office`')
+  expect(text).toContain('`cordis_inspect`')
+  expect(text).toContain('`plugin_manager`')
+  expect(text).toContain('`harness/profiles/tui/`')
+  expect(text).not.toContain('harness/profiles/hulala-host/')
+  expect(text).toContain('official DSH MCP manager')
+  expect(text).toContain('`@colinagent/dsh-mcp`')
+  expect(text).toContain('directory-scoped bridge')
+  expect(text).toContain('`/plugins`')
+  expect(text).toContain('Computer use')
+  expect(text).toContain('hulala plugin --profile tui exec hulala-bot --init')
+  expect(text).not.toContain('hulala install bot')
+  // The projects the skill exists to describe.
   for (const repository of [
     'https://github.com/colinagent/hulala',
     'https://github.com/colinagent/hulala-bot',

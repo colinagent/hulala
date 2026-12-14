@@ -22,7 +22,6 @@ import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { Context } from '@deepseek-ai/cordis'
-import type { HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
 import {
   editorEnvironment,
@@ -339,10 +338,9 @@ export const name = 'hulala-api-editor'
 /** Cordis plugin object loaded by the Host assembly. */
 export const apiEditorPlugin = {
   name,
-  inject: ['webServer', 'connection', 'hulalaHost'],
+  inject: ['webServer', 'hulalaHost'],
   apply(ctx: Context): void {
     const webServer = ctx.get('webServer') as WebServer
-    const connection = ctx.get('connection') as HostConnectionService
     const dataRoot = ctx.hulalaHost.paths.root
     const home = resolveEditorHome(dataRoot)
     const sockets = new WebSocketServer({ noServer: true })
@@ -353,16 +351,10 @@ export const apiEditorPlugin = {
       () => webServer.registerUpgrade({
         path: '/api/editor',
         handler: (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-          // The trust fence with the cookie check, but **not** `admitConnection`:
-          // that one claims the single API socket seat the mux owns, so a second
-          // upgrade is refused with "Expected 101". This route needs the same
-          // authentication and none of the socket ownership.
-          const rejection = connection.requestRejection({ headers: request.headers })
-          if (rejection !== undefined) {
-            socket.write(`HTTP/1.1 ${String(rejection)} Unauthorized\r\nconnection: close\r\n\r\n`)
-            socket.destroy()
-            return
-          }
+          // WebServer applies the Host/Origin fence and the Connection credential
+          // verifier before this route runs; registering the route with the
+          // default `required` policy is the whole authentication check. It does
+          // not claim the single API socket seat the mux owns.
           sockets.handleUpgrade(request, socket, head, ws => {
             serveOne({ socket: ws, home, live })
           })

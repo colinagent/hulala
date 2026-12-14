@@ -126,12 +126,26 @@ node_usable() {
   major=\${version%%.*}
   rest=\${version#*.}
   minor=\${rest%%.*}
+  rest=\${rest#*.}
+  patch=\${rest%%.*}
   minor=\${minor%%[!0-9]*}
   [ -n "$minor" ] || minor=0
-  case "$major$minor" in ''|*[!0-9]*) return 1 ;; esac
-  if [ "$major" -gt 24 ]; then return 0; fi
-  if [ "$major" -lt 24 ]; then return 1; fi
-  if [ "$minor" -ge 9 ]; then return 0; fi
+  patch=\${patch%%[!0-9]*}
+  [ -n "$patch" ] || patch=0
+  case "$major$minor$patch" in ''|*[!0-9]*) return 1 ;; esac
+  # DeepSeek Harness engines.node: ^24.22.3 || >=26.13.1.
+  if [ "$major" -eq 24 ]; then
+    if [ "$minor" -gt 22 ]; then return 0; fi
+    if [ "$minor" -eq 22 ] && [ "$patch" -ge 3 ]; then return 0; fi
+    return 1
+  fi
+  if [ "$major" -eq 25 ]; then return 1; fi
+  if [ "$major" -eq 26 ]; then
+    if [ "$minor" -gt 13 ]; then return 0; fi
+    if [ "$minor" -eq 13 ] && [ "$patch" -ge 1 ]; then return 0; fi
+    return 1
+  fi
+  if [ "$major" -ge 27 ]; then return 0; fi
   return 1
 }
 # The installer's Node lives inside the state root. Releases 0.2.14 to 0.2.16
@@ -160,7 +174,7 @@ for candidate in "$installed" "$(command -v node 2>/dev/null || true)"; do
   if node_usable "$candidate"; then node=$candidate; break; fi
 done
 if [ -z "$node" ]; then
-  echo 'Hulala needs Node.js 24.9 or newer. Reinstall it with: curl -fsSL https://hulala.ai/install.sh | sh' >&2
+  echo 'Hulala needs Node.js 24.22.3 or newer (or 26.13.1+). Reinstall it with: curl -fsSL https://hulala.ai/install.sh | sh' >&2
   exit 1
 fi
 PATH=\${node%/*}:$PATH

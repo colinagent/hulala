@@ -9,7 +9,7 @@
  * @module hulala/release/dsh-pin
  */
 
-/** A comparable Node.js version floor, e.g. `>=24.9.0` → `[24, 9, 0]`. */
+/** A comparable Node.js version floor, e.g. `>=24.22.3` → `[24, 22, 3]`; `^24.22.3` parses the same way. */
 export type NodeFloor = readonly [number, number, number]
 
 /** Package names that belong to one DSH release and therefore share its version. */

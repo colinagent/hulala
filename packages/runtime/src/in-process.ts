@@ -9,7 +9,6 @@ import type { PatchOptions } from '@deepseek-ai/cordis-plugin-include'
 import { loadLayeredEnv, loadOptionalPatches, loadProfile, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
-import { readCreatorMode } from './creator.js'
 import { PROFILE_SKIPS_SERVICE } from './profile-skips.js'
 import {
   ensureRuntimePaths,
@@ -20,7 +19,7 @@ import {
 
 const BIN_NAME = 'hulala-runtime'
 /** Persistent profile whose patch file holds Settings edits across restarts. */
-/** Surface profile name; `hulala plugin` and `hulala install bot` both install here. */
+/** Surface profile name; `hulala plugin` and the Host both manage this profile. */
 export const PROFILE_NAME = 'tui'
 const PROFILE_PATCH_FILE = 'cordis.patch.yml'
 
@@ -54,31 +53,57 @@ const PROFILE_BUNDLES = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'] as
  * Bundles this Host adds to that template, in `bundles` order. They are direct
  * runtime dependencies, not profile-local installs: the profile gets a link to
  * the copy the runtime shipped, so an upgrade never leaves an old plugin behind
- * in the profile.
+ * in the profile. The directory-scoped MCP bridge and the chat bot are shipped
+ * together with the Host; the bot row is disabled until its config exists.
  */
-const HOST_BUNDLES = ['@colinagent/dsh-mcp'] as const
+const HOST_BUNDLES = ['@colinagent/dsh-mcp', '@colinagent/hulala-bot'] as const
+
+/** The row the chat-bot bundle inserts; omitted while the bot is unconfigured. */
+const BOT_ROW_ID = 'hulala-bot'
+
+/** Path of the chat bot's configuration, honoring the bot's own overrides. */
+function botConfigPath(paths: RuntimePaths): string {
+  const explicit = process.env.HULALA_BOT_CONFIG
+  if (explicit !== undefined && explicit !== '') return resolve(explicit)
+  const state = process.env.HULALA_BOT_STATE
+  const directory = state !== undefined && state !== ''
+    ? resolve(state)
+    : join(paths.harnessDir, 'config', 'hulala-bot')
+  return join(directory, 'config.json')
+}
 
 /**
- * The whole Hulala composition: four id-level overrides of upstream rows.
+ * The whole Hulala composition: three id-level overrides of upstream rows, plus
+ * the chat-bot row held off while it has no configuration.
  *
  * A patch entry that names an existing row id replaces that row's fields, which
  * is DSH's own mechanism for a composition difference. No row is re-declared, so
  * an upstream change to any other field of these rows still reaches this Host.
- * @param creator - whether the user turned Creator mode on.
+ *
+ * `cordis-host-runner` is deliberately not overridden: since 0.3.0 it owns the
+ * inspect registry that every shipped preset's `tool-cordis` row injects, so
+ * disabling it makes the default preset fail to mount.
+ * @param botConfigured - whether the bot's config file already exists.
  * @returns the patch layers the profile keeps for Hulala itself.
  */
-function hulalaRows(creator = false): PatchOptions[] {
-  return [
+function hulalaRows(botConfigured: boolean): PatchOptions[] {
+  const rows: PatchOptions[] = [
     // DeepSeek's plugin-market inventory and its session-log upload are product
     // and privacy choices, not composition: neither ships in Hulala.
     { id: 'plugin-package-inventory-deepseek', config: { enabled: false } },
     { id: 'session-log-deepseek', config: { enabled: false } },
-    // Creator mode is opt-in: the Cordis inspection registry and the providers
-    // that describe this process are exactly what the setting grants, so leaving
-    // them disabled is what makes the capability absent rather than unused.
-    { id: 'cordis-host-runner', disabled: !creator },
-    { id: 'cordis-inspect-providers', disabled: !creator },
-  ] as PatchOptions[]
+    // Upstream's Web-GUI agent context tells the model it is working in a DSH
+    // development checkout and supplies its source path and GUI URL. Hulala is
+    // the product here, identifies itself through its own prompt section, and
+    // documents itself through the managed `hulala` skill instead.
+    { id: 'harness-dev-context', disabled: true },
+  ]
+  // The bot is bundled by default, but a fresh Host has no Telegram/Lark config
+  // and the bot refuses to activate without a channel. Keep its row disabled
+  // until the config file appears instead of reporting a degraded Host; the next
+  // seed removes this override once `--init` has written it.
+  if (!botConfigured) rows.push({ id: BOT_ROW_ID, disabled: true })
+  return rows
 }
 
 /**
@@ -93,8 +118,7 @@ function hulalaRows(creator = false): PatchOptions[] {
 const OVERRIDDEN_UPSTREAM_ROWS: readonly string[] = [
   'plugin-package-inventory-deepseek',
   'session-log-deepseek',
-  'cordis-host-runner',
-  'cordis-inspect-providers',
+  'harness-dev-context',
 ]
 
 /**
@@ -124,15 +148,18 @@ function verifyOverriddenRows(runtimeRequire: NodeJS.Require): void {
 }
 
 /**
- * Row ids the Host has ever declared, plus the four it still overrides.
+ * Row ids the Host has ever declared, plus the overrides it still writes (the
+ * upstream rows and the chat-bot row while it is unconfigured).
  *
  * A profile patch written by an older Host still declares the rows the bundles
  * own today; a duplicated id mounts twice (a second Service instance, a second
  * hook registration), so every one of them is pruned on boot.
  */
 const HOST_ROW_IDS = new Set([
+  BOT_ROW_ID,
   'plugin-package-inventory-deepseek',
   'session-log-deepseek',
+  'harness-dev-context',
   'agent-loop',
   'ptc-runtime',
   'workflow-ptc',
@@ -210,10 +237,8 @@ export async function seedHostProfile(
       dsh: { profile: { bundles: [...PROFILE_BUNDLES] } },
     }, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 })
   }
-  await ensureProfilePatch(
-    join(profileDir, PROFILE_PATCH_FILE),
-    hulalaRows(readCreatorMode(paths.configDir)),
-  )
+  const botConfigured = await exists(botConfigPath(paths))
+  await ensureProfilePatch(join(profileDir, PROFILE_PATCH_FILE), hulalaRows(botConfigured))
   await detectDshBundles(profileDir, PROFILE_NAME)
   await syncHostBundles(profileDir, runtimeRoot)
   return profileDir
@@ -280,7 +305,9 @@ async function detectDshBundles(profileDir: string, profileName: string): Promis
       // from the user's own DSH install: linking theirs would shadow the pinned
       // version, and a plugin installed against another DSH is exactly what the
       // `engines.dsh` gate would then have to skip.
-      if ((PROFILE_BUNDLES as readonly string[]).includes(name) || bundles.has(name)) continue
+      if ((PROFILE_BUNDLES as readonly string[]).includes(name)
+        || (HOST_BUNDLES as readonly string[]).includes(name)
+        || bundles.has(name)) continue
       const source = join(theirProfile, 'node_modules', name)
       if (!(await exists(join(source, 'package.json')))) continue
       const link = join(profileDir, 'node_modules', name)
@@ -330,7 +357,6 @@ async function detectDshBundles(profileDir: string, profileName: string): Promis
  */
 async function syncHostBundles(profileDir: string, runtimeRoot: string): Promise<void> {
   const manifestPath = join(profileDir, 'package.json')
-  const runtimeRequire = createRequire(pathToFileURL(join(resolve(runtimeRoot), 'package.json')))
   // An install holds this lock while it edits the same manifest (see
   // {@link detectDshBundles}); the two writers must not interleave.
   await withFileLock(manifestPath, async () => {
@@ -346,7 +372,7 @@ async function syncHostBundles(profileDir: string, runtimeRoot: string): Promise
       changed = true
     }
     for (const name of HOST_BUNDLES) {
-      const source = packageRootOf(runtimeRequire, name)
+      const source = packageRootOf(runtimeRoot, name)
       if (source === undefined) continue
       const link = join(profileDir, 'node_modules', name)
       if (!(await relinkBundle(link, source))) continue
@@ -372,29 +398,39 @@ async function syncHostBundles(profileDir: string, runtimeRoot: string): Promise
 /**
  * Find the package directory a runtime dependency resolves to.
  *
- * `resolve(name)` lands on the entry point, which may sit below the package root,
- * so the nearest enclosing manifest that declares this name wins.
- * @param runtimeRequire - resolver anchored in the runtime root.
+ * Entry-point resolution is not enough: a bundle may export only a subpath (the
+ * chat bot exports `./plugin`, not the package root), and workspace installs can
+ * place a dependency under `packages/runtime/node_modules` instead of the
+ * repository root. Search every Node module directory visible from the runtime
+ * root and from the runtime workspace itself, then accept the directory whose
+ * own manifest declares this name.
+ * @param runtimeRoot - directory whose package.json anchors the DSH runtime.
  * @param name - package name.
  * @returns the package directory, or `undefined` when it is not installed.
  */
-function packageRootOf(runtimeRequire: NodeJS.Require, name: string): string | undefined {
-  let directory: string
-  try {
-    directory = dirname(runtimeRequire.resolve(name))
-  } catch {
-    return undefined
-  }
-  for (let depth = 0; depth < 8; depth += 1) {
+function packageRootOf(runtimeRoot: string, name: string): string | undefined {
+  // In a source checkout the workspace package's own node_modules sits beside
+  // the DSH runtime; in a packaged runtime the two anchors collapse into one.
+  const anchors = [join(resolve(runtimeRoot), 'packages', 'runtime'), resolve(runtimeRoot)]
+  const seen = new Set<string>()
+  for (const anchor of anchors) {
+    let searchPaths: readonly string[] | null
     try {
-      const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')) as { name?: unknown }
-      if (manifest.name === name) return directory
+      searchPaths = createRequire(pathToFileURL(join(anchor, 'package.json'))).resolve.paths(name)
     } catch {
-      // No manifest at this level: keep walking toward the package root.
+      continue
     }
-    const parent = dirname(directory)
-    if (parent === directory) return undefined
-    directory = parent
+    for (const searchPath of searchPaths ?? []) {
+      const directory = resolve(searchPath, ...name.split('/'))
+      if (seen.has(directory)) continue
+      seen.add(directory)
+      try {
+        const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')) as { name?: unknown }
+        if (manifest.name === name) return directory
+      } catch {
+        // Not installed at this search path; try the next node_modules root.
+      }
+    }
   }
   return undefined
 }

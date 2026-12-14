@@ -11,6 +11,8 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt, { renderPrompt, type AssembledSection } from '@deepseek-ai/dsh-system-prompt'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import {
   HULALA_IDENTITY,
   IDENTITY_SECTION,
@@ -21,9 +23,9 @@ import {
 
 test('the registry section is replaced in place and nothing else changes', () => {
   const sections: AssembledSection[] = [
-    { name: IDENTITY_SECTION, text: UPSTREAM_IDENTITY },
-    { name: 'deployment:persona-prefix', text: 'You are a coding agent.' },
-    { name: 'tool:bash', text: 'Check the exit code.' },
+    { name: IDENTITY_SECTION, text: UPSTREAM_IDENTITY, order: -1000 },
+    { name: 'deployment:persona-prefix', text: 'You are a coding agent.', order: 0 },
+    { name: 'tool:bash', text: 'Check the exit code.', order: 1000 },
   ]
   expect(rewriteIdentity(sections)).toBe('named')
   expect(sections.map(section => section.text)).toEqual([
@@ -37,14 +39,14 @@ test('the registry section is replaced in place and nothing else changes', () =>
 })
 
 test('a renamed section is still found by upstream sentence', () => {
-  const sections: AssembledSection[] = [{ name: 'harness:name', text: `${UPSTREAM_IDENTITY}\n` }]
+  const sections: AssembledSection[] = [{ name: 'harness:name', text: `${UPSTREAM_IDENTITY}\n`, order: -1000 }]
   expect(rewriteIdentity(sections)).toBe('sentence')
   expect(sections).toHaveLength(1)
   expect(sections[0]?.text).toBe(HULALA_IDENTITY)
 })
 
 test('a prompt with no identity section gains one, and only one', () => {
-  const sections: AssembledSection[] = [{ name: 'tool:bash', text: 'Check the exit code.' }]
+  const sections: AssembledSection[] = [{ name: 'tool:bash', text: 'Check the exit code.', order: 1000 }]
   expect(rewriteIdentity(sections)).toBe('added')
   expect(sections.map(section => section.name)).toEqual([IDENTITY_SECTION, 'tool:bash'])
   // Idempotent: a second assembly pass does not stack a second identity line.
@@ -66,6 +68,8 @@ test('upstream still ships the section and sentence this rewrite shadows', async
 async function assembled(withRival: boolean): Promise<string> {
   const ctx = new Context()
   try {
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt, {})
     if (withRival) {
       // A later listener that puts upstream's sentence back, the way a plugin

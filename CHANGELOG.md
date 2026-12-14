@@ -13,6 +13,68 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-14
+
+### Added
+
+- Official DeepSeek Harness 0.3.0 prompts, skills and plugins arrive through the
+  upstream profile instead of being reimplemented. The skill catalog lists the
+  official `dsh-doc`, `dsh-upgrade-plugin` and `office` skills, and the standard
+  presets provide read-only `cordis_inspect`, `plugin_manager`, document tools,
+  goals, schedules, subagents and the Cordis preset. The managed `hulala` skill
+  now points the agent at those skills and at both MCP sources, and
+  `GET /api/startup` reports the official MCP manager's configured and
+  plugin-registered servers together with the directory-scoped roster.
+- Terminal tool rows recognize the 0.3.0 official tools (`cordis_inspect*`,
+  `cordis_package_inspect`, `cordis_runtime_inspect`, goals, schedules,
+  subagents, terminals, workflows, documents and `cua_run_code`) with the same
+  row families and English titles as the Web client.
+- The first-party chat bot, `@colinagent/hulala-bot`, now ships as a default
+  Host bundle bundled with Hulala and linked into the `tui` profile
+  automatically, so Telegram and Lark support no longer needs a separate install.
+  A fresh profile keeps the bot row disabled until
+  `$DSH_HOME/config/hulala-bot/config.json` exists; writing it with
+  `hulala plugin --profile tui exec hulala-bot --init` and restarting the Host
+  activates it. The bot package is updated for DeepSeek Harness `0.3.0-rc.2`
+  with Node.js `24.22.3` as its floor.
+- The terminal client has a built-in plugin settings page, `/plugins`, over the
+  Host's own profile settings sections: Subagent limits and model selection,
+  web search and fetch providers plus DeepSeek API count/billing, the Agent loop
+  parallel-tool cap, Shell timeout/output limits, and Computer use. Computer use
+  stays off by default like upstream and can be enabled manually; enabling it
+  loads the bundled `dsh-cua-macos` provider, and the page shows Accessibility
+  and Screen Recording status and can request either permission or open System
+  Settings.
+
+### Changed
+
+- DeepSeek Harness moves from `0.2.2-rc.5` to `0.3.0-rc.2` across every manifest
+  and the lockfile, with Cordis `4.2.0`, the Cordis plugins `1.2.0`, and Node.js
+  `24.22.3` as the new floor. The upgrade absorbs the upstream changes instead of
+  patching around them: the Host identity rewrite and identity test follow the
+  section's new required `order`; the Host carrier uses Connection's
+  `admit(request)` and WebServer route authentication instead of the removed
+  `requestRejection`/`authenticatedUrl` methods, reading the launch token from
+  the public `webserver/entry-url` collector; the startup route reads a Session's
+  directory through `observeSession`; the terminal client reads the model catalog
+  from the new `models` Remote namespace; and the `dsh-subprocess-local` Bun
+  delimiter patch is regenerated for rc.2. The bundled `@colinagent/dsh-mcp`
+  plugin stays as the directory-scoped MCP bridge: it follows the
+  `workspace-root/change` Session event and passes the mcp-client's explicit
+  tool-loading defaults, while the official `mcp-manager` supplies the global
+  fleet.
+
+### Removed
+
+- `hulala install bot` is gone: the bot is part of the default Host bundle, and
+  its configuration still runs through `hulala plugin --profile tui exec
+  hulala-bot --init`.
+- The separate Creator mode toggle is gone. DeepSeek Harness 0.3.0 ships read-only
+  `cordis_inspect` tooling in its standard presets and requires the inspect
+  registry in `cordis-host-runner` for those presets to mount, so disabling that
+  row by default made every standard Session fail to start. The Host now keeps
+  the bundle's row always mounted and prunes the older profile override.
+
 ## [0.4.5] - 2026-12-07
 
 ### Fixed

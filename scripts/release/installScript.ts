@@ -3,7 +3,7 @@
  *
  * The Hulala archive carries the client and the embedded Host in one package, so
  * the install path needs no bootstrap binary: `install.sh` secures a Node.js
- * 24.9+ first (the machine's own, or one it offers to install), downloads the
+ * 24.22.3+ first (the machine's own, or one it offers to install), downloads the
  * archive for the detected platform, verifies its SHA-256, extracts it, hands it
  * to the package's own `bin/hulala install` (one versioned layout, so
  * `hulala update` can replace it) and publishes the bundled binaries into

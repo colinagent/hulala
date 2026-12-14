@@ -282,9 +282,9 @@ function rowOf(
  *
  * An install that succeeded and a Host that has not restarted yet are two
  * different things, and only the second is a failure — of `--restart`, which
- * promises exactly that. Plain `add` therefore reports and exits 0: `hulala
- * install bot` runs it, and a machine that happens to have a Host running must
- * not report a failed install because of a restart it never asked for.
+ * promises exactly that. Plain `add` therefore reports and exits 0: a machine
+ * that happens to have a Host running must not report a failed install because
+ * of a restart it never asked for.
  * @param loaded - module → state from the Host.
  * @param names - packages the operation installed.
  * @param where - how to describe the observed Host.
@@ -318,24 +318,4 @@ function report(
   }
   if (stale) process.stderr.write('hulala: restart the Host to load it (`hulala host stop && hulala host start`), or pass --restart next time.\n')
   return required ? 1 : 0
-}
-
-/** The first-party chat bot, installed like any other Host plugin. */
-export const BOT_PACKAGE = '@colinagent/hulala-bot'
-
-/**
- * `hulala install bot` — the one-command shortcut for
- * `hulala plugin --profile <surface> add @colinagent/hulala-bot`.
- *
- * It exists because the bot is ours and every user wants the same profile; the
- * install itself is still DSH's, so there is no second plugin mechanism.
- * @returns process exit code.
- */
-export async function installBotCommand(): Promise<number> {
-  console.log(`Installing ${BOT_PACKAGE} into profile ${PROFILE_NAME}.`)
-  const code = await runHostPluginCommand(['--profile', PROFILE_NAME, 'add', BOT_PACKAGE])
-  if (code === 0) {
-    console.log(`Now write its config: hulala plugin --profile ${PROFILE_NAME} exec hulala-bot --init`)
-  }
-  return code
 }

@@ -105,6 +105,7 @@ export const HULALA_COMMANDS: readonly SkillCommand[] = [
   { name: 'rename', usage: '/rename <title> (alias /name)', description: 'rename the current Session' },
   { name: 'cancel', usage: '/cancel', description: 'cancel the running turn' },
   { name: 'status', usage: '/status', description: 'show Session and turn state' },
+  { name: 'plugins', usage: '/plugins', description: 'open built-in plugin settings' },
   { name: 'changelog', usage: '/changelog [version|all]', description: 'show what changed in this release' },
   { name: 'editor', usage: '/editor', description: 'go to the Neovim column, or put it away' },
   {
@@ -208,6 +209,11 @@ language.
   loop, the tools, the prompt registry and the Session store. Hulala composes
   published \`@deepseek-ai/dsh*\` packages. It is not a fork of DSH and ships no
   patched copy of it.
+- Hulala boots DSH's own \`web\` profile bundles (\`@deepseek-ai/dsh-base\` and
+  \`@deepseek-ai/dsh-web-app\`), so DSH's official tools, skills and agent presets
+  arrive with that composition. The Host profile patch changes only three
+  upstream rows: DeepSeek's plugin inventory and session-log upload are off, and
+  \`harness-dev-context\` (the Web-UI prompt about developing DSH itself) is off.
 - Hulala adds one assembly plugin on that same context (\`hulalaHost\`): the
   authenticated HTTP/WebSocket carrier, the terminal/editor/git/paste surfaces,
   the directory-scoped MCP bridge and the optional chat-bot plugin.
@@ -218,12 +224,46 @@ language.
   profile: it is a Host plugin on DSH's public seams. Do not "fix" Hulala by
   editing an installed package; the next update replaces it.
 
+## Official DeepSeek Harness prompts, skills and plugins
+
+- The skill catalog lists the official skills beside this one; load them when
+  their descriptions match the task:
+  - \`dsh-doc\` — facts about the installed DSH version and how to design,
+    build, install, enable or debug a DSH plugin, bundle, MCP connection, agent
+    preset, tool or skill; it also owns the upgrade references.
+  - \`dsh-upgrade-plugin\` — diagnose and fix installed DSH plugins that stopped
+    loading after a DSH upgrade.
+  - \`office\` — create, read, edit, render, convert and validate Word,
+    PowerPoint, Excel and PDF files; loading it enables \`document_render\`,
+    \`document_convert\` and \`document_recalculate\`.
+  - Other entries come from the project, the user, or installed bundles. Load
+    them with the \`skill\` tool rather than reading their files by hand.
+- The standard and cordis presets include DSH's official read-only
+  \`cordis_inspect\` runtime inspection tool. The standard, PTC and cordis presets
+  include \`plugin_manager\` for the Host profile's bundles and plugin rows;
+  \`plugin_manager\` changes need danger-full-access or approval and affect the
+  whole profile. Use the official tools; Hulala does not reimplement them.
+- MCP servers have two sources: DSH's official \`mcp-manager\` (the profile's
+  \`servers\` settings and plugin registrations, global to the Host) and Hulala's
+  bundled directory-scoped \`@colinagent/dsh-mcp\` bridge, which reads
+  \`~/.agents/mcp.json\` and \`<cwd>/.agents/mcp.json\` and mounts servers per
+  Agent. \`GET /api/startup\` reports the union.
+- Host commands such as \`/compact\`, \`/goal\`, \`/feedback\` and \`/export\`
+  come from the mounted rows and the open Session's preset, so list the catalog
+  with \`/\` before claiming one is absent.
+- \`/plugins\` opens Hulala's terminal plugin settings page over the Host's own
+  settings sections: Subagent limits and model selection, web search/fetch
+  providers, the Agent loop parallel-tool cap, Shell limits, and Computer use.
+  Computer use is off by default like upstream; enabling it loads the native
+  provider, and the same page shows macOS Accessibility and Screen Recording
+  status and can request either permission.
+
 ## The projects
 
 | Project | What it is | Repository | License |
 | --- | --- | --- | --- |
 | Hulala | The terminal client, the Host, the runtime composition, shared contracts and the website | https://github.com/colinagent/hulala | GPL-3.0-only |
-| hulala-bot | Host plugin that mounts Telegram and Lark conversations to Sessions and renders approvals on both channels (\`hulala install bot\`) | https://github.com/colinagent/hulala-bot | GPL-3.0-only |
+| hulala-bot | Bundled Host plugin that mounts Telegram and Lark conversations to Sessions and renders approvals on both channels; its row stays disabled until configured (\`hulala plugin --profile tui exec hulala-bot --init\`) | https://github.com/colinagent/hulala-bot | GPL-3.0-only |
 | dsh-mcp | Directory-scoped MCP servers for DSH: reads \`~/.agents/mcp.json\` and \`<cwd>/.agents/mcp.json\` and mounts each server only in the workspace that declares it (npm \`@colinagent/dsh-mcp\`) | https://github.com/colinagent/dsh-mcp | MIT |
 | DeepSeek Harness | The upstream agent runtime Hulala is built on | https://github.com/deepseek-ai/deepseek-harness | MIT |
 
@@ -252,16 +292,22 @@ and do not ask the user to expose them.
 | \`config/keybindings.json\` | Key bindings (JSON; \`/keys\` shows what is in force) |
 | \`config/tui/plugins.json\` | Built-in panel configuration |
 | \`harness/\` | \`DSH_HOME\`: profiles, Sessions, credentials, attachments, storages |
-| \`harness/profiles/hulala-host/\` | The Host's DSH profile — generated, never hand-edited |
+| \`harness/profiles/tui/\` | The Host's DSH profile — generated, never hand-edited |
 | \`logs/\`, \`cache/\`, \`transfers/\`, \`runtime/\`, \`bin/\` | Logs, caches and uploads, runtime bundles, Hulala-owned binaries |
 
 - The user Workspace root is \`~/hulala-workspace\`, whose default Workspace is
   \`~/hulala-workspace/workspace\`.
 - Provider credentials belong to the provider's own store, including
   \`harness/.credentials.yaml\`. Never copy a token into settings, prompts or logs.
-- Skills are read from \`~/.agents/skills/\`, \`<project>/.agents/skills/\`,
-  \`<project>/.dsh/skills/\` and \`harness/skills/\`; this file is the first of them.
-  MCP servers are declared in \`~/.agents/mcp.json\` and \`<cwd>/.agents/mcp.json\`.
+- Skills are discovered in priority order from \`<projectRoot>/.dsh/skills/\`,
+  \`<projectRoot>/.agents/skills/\`, DSH's packaged skills, \`harness/skills/\` and
+  \`~/.agents/skills/\`; each skill is \`<name>/SKILL.md\` or \`<name>.md\`. This
+  document is generated at \`~/.agents/skills/hulala/SKILL.md\`.
+- MCP servers have two sources: the official DSH MCP manager's profile
+  \`servers\` configuration and plugin registrations (global to the Host), and the
+  directory-scoped bridge reading \`~/.agents/mcp.json\` and
+  \`<cwd>/.agents/mcp.json\` (one mount per Agent). \`GET /api/startup\` reports
+  the union for a Session.
 - Sessions are stored under \`harness/sessions/<workspace-key>/\` and can be
   listed with \`/sessions\` or \`/resume\`.
 
@@ -296,7 +342,7 @@ hulala update                                  # install the newer release
 hulala host status                             # what the running Host loaded
 hulala plugin add <package> --restart          # install a Host plugin
 hulala doctor                                  # check this installation
-hulala install bot                             # install the Telegram/Lark bot plugin
+hulala plugin --profile tui exec hulala-bot --init  # configure the bundled Telegram/Lark bot
 \`\`\`
 
 Inside the client, \`/update\` installs a newer release and restarts, and
@@ -307,7 +353,8 @@ Inside the client, \`/update\` installs a newer release and restarts, and
 - Answer as Hulala. Do not claim to be DeepSeek Harness, DeepSeek, or a UI for
   either of them.
 - Do not invent paths, flags or features. Check \`hulala --help\`, \`/help\`,
-  \`/keys\`, or the cloned source first.
+  \`/keys\`, or the cloned source first; for DSH's own behavior, load \`dsh-doc\`
+  or inspect the installed version rather than guessing.
 - Never edit \`node_modules/\`, \`~/.hulala/harness/\` or any installed package to
   change behaviour: report the problem and point at the repository instead.
 - Hulala's source is GPL-3.0-only. The private repository is not part of it.

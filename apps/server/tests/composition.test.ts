@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import { readComposition } from '../src/plugins/composition.ts'
 
 /** Fiber state numbers as DSH names them. */
@@ -23,7 +23,7 @@ function fakeContext(options: {
   skips?: readonly { name: string, reason: string }[]
 }): Context {
   return {
-    root: { loader: { entries: () => options.entries } },
+    [Context.root]: { loader: { entries: () => options.entries } },
     get: (name: string) => {
       if (name === 'hulalaProfileSkips') return options.skips
       if (name === 'pluginPackages') return { packageOf: () => ({ version: '9.9.9' }) }

@@ -61,16 +61,18 @@ a file opens it beside the tree in the same column.
   model selection, cancellation, `/connect`, `/api` and `/api/remote.mux`.
 - **Plugins are DSH plugins** — a bundle installed into the Host profile with
   `hulala plugin --profile tui add <package>`, exactly like `dsh plugin`.
-- **Answers in Telegram and Feishu** — `hulala install bot` mounts a chat
-  conversation to a Session, so the same agent on the same state root answers
-  from your phone. See [the chat bot](#the-chat-bot).
+- **Answers in Telegram and Feishu** — the bundled `@colinagent/hulala-bot` plugin
+  mounts a chat conversation to a Session, so the same agent on the same state
+  root answers from your phone. See [the chat bot](#the-chat-bot).
 - **A window on another machine** — `hulala ssh <host>` opens this window on
   that machine's Host: the aliases are your own `~/.ssh/config`, the keys are the
   ones you already use, the clipboard is this one, and the shell and Neovim run
   over there. See [a window on another machine](#a-window-on-another-machine).
-- **Creator mode** — the agent gains a read-only view of the Host's own Cordis
-  surface and the tools to inspect it, so it can explain and extend the running
-  composition.
+- **Official DSH tools and skills included** — Standard Sessions carry DeepSeek
+  Harness's own `dsh-doc`, `dsh-upgrade-plugin` and `office` skills, read-only
+  `cordis_inspect` runtime inspection, `plugin_manager`, the document toolchain
+  unlocked by `office`, goals and schedules. Hulala boots DSH's `web` profile and
+  adds only the terminal product gaps.
 
 One Host daemon owns one state root and runs the Harness engine; there is no
 second REST layer and no second Agent Runtime.
@@ -105,7 +107,7 @@ default, and `hulala host stop` is the explicit way to end it.
 
 The Host *is* DeepSeek Harness: it boots DSH's own `web` profile —
 `@deepseek-ai/dsh-base` plus `@deepseek-ai/dsh-web-app` — through DSH's own profile
-boot, and this repository's profile patch is four row overrides. Nothing about the
+boot, and this repository's profile patch is three row overrides. Nothing about the
 composition is copied here, so upstream's carrier settings and every row a DSH
 release adds arrive with it; the Host also serves DSH's browser UI on its loopback
 URL behind the launch token, which the terminal client never uses.
@@ -191,7 +193,7 @@ The frame is drivable without a mouse:
 | drag the divider | the same move with the pointer, on either side of the frame |
 | `Shift-PgUp` / `Shift-PgDn` | page the terminal column's own history |
 | `↑` `↓` `j` `k` `Ctrl-P` `Ctrl-N` | move in a list; `Tab` completes, `Enter` opens |
-| `/` | a command: `/help`, `/sessions`, `/new`, `/model`, `/thinking`, `/editor`, `/terminal`, `/nvim`, `/rail`, `/chat`, `/keys`, `/cancel`, `/quit` |
+| `/` | a command: `/help`, `/sessions`, `/new`, `/model`, `/thinking`, `/plugins`, `/editor`, `/terminal`, `/nvim`, `/rail`, `/chat`, `/keys`, `/cancel`, `/quit` |
 
 Each panel has one key and the key is a cycle: a panel that does not have the
 keyboard takes it, a panel that has it is put away, and a panel that is away comes
@@ -339,16 +341,20 @@ repository.
 
 ### The chat bot
 
-The first-party bot is what a Host plugin can be: `@colinagent/hulala-bot`
-mounts a Telegram, Feishu or Lark conversation to a Session, so the agent that
-answers here answers from your phone — same state root, same permissions, and
-nothing new listening on the machine (Telegram is long polling, Feishu is its own
-long connection, no port and no token exchange).
+The first-party bot is what a Host plugin can be: `@colinagent/hulala-bot` is
+bundled with Hulala and linked into the default `tui` profile automatically, so
+there is no separate install step. It mounts a Telegram, Feishu or Lark
+conversation to a Session, so the agent that answers here answers from your
+phone — same state root, same permissions, and nothing new listening on the
+machine (Telegram is long polling, Feishu is its own long connection, no port and
+no token exchange).
+
+A fresh Host keeps the bot row disabled until its configuration exists. Write the
+config, restart the Host, and it is live:
 
 ```sh
-hulala install bot                                   # into the Host profile
 hulala plugin --profile tui exec hulala-bot --init    # write its config
-hulala host stop && hulala host start                # restart, and it is live
+hulala host stop && hulala host start                 # restart, and it is live
 ```
 
 Approvals arrive in the chat as buttons, `/cwd` and `/switch` move the
@@ -357,22 +363,6 @@ credentials stay in the operating system's keychain. One Session per
 conversation, so a private chat never echoes into a group. It is its own GPL-3.0
 repository: [hulala-bot](https://github.com/colinagent/hulala-bot).
 
-
-## Creator mode
-
-Off by default. When you turn it on, the Host gains a read-only view of its own
-Cordis surface and the agent gains the tools to inspect it — so it can answer
-"what is mounted right now" from the live tree instead of from documentation.
-Plugins it writes are Host plugins, installed like any other.
-
-```sh
-hulala creator on     # then: hulala host stop, so the Host restarts with it
-hulala creator status
-hulala creator off    # removes the capability from the composition again
-```
-
-The switch is `<state root>/config/creator.json`. Turning it off strips the rows
-from an existing profile; the capability disappears rather than idling.
 
 ## Install details
 
@@ -390,8 +380,8 @@ hulala host stop        # stop the daemon (the only thing that does)
 
 Supported: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`. Windows is
 not implemented. Neovim is bundled; Node.js is not. `install.sh` uses a Node.js
-24.9+ that the machine already has, and otherwise offers to install one: with
-Homebrew, `apt-get` or `apk` when that package manager can supply 24.9+, and
+24.22.3+ that the machine already has, and otherwise offers to install one: with
+Homebrew, `apt-get` or `apk` when that package manager can supply 24.22.3+, and
 with a SHA-256 verified standalone archive under `$HULALA_HOME/runtime/node`
 otherwise. A piped install with no terminal never guesses: it stops and prints
 the requirement. When the installer runs in a terminal it ends by offering to start the client

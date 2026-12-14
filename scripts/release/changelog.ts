@@ -54,7 +54,7 @@ export function releaseNotesMarkdown(markdown: string, version: string): string 
     '|---|---|',
     ...PLATFORMS.map(([platform, target]) => `| ${platform} | \`hulala-${version}-${target}.tar.gz\` |`),
     '',
-    'The installer fetches the dependencies and, when Node.js 24.9+ is missing, a',
+    'The installer fetches the dependencies and, when Node.js 24.22.3+ is missing, a',
     'verified Node.js runtime; it needs nothing else from you.',
     '',
     `## What changed in ${version}`,

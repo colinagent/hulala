@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { CommandDefinitionId } from '@deepseek-ai/dsh-commands/brand'
+import { CommandDefinitionId } from '@deepseek-ai/dsh-commands'
 import { clientCommandName, commandCatalog, isCommandLine, resolveHostCommand, setHostCommands } from '../../src/tui/commandCatalog.js'
 import { setActiveLanguage } from '../../src/tui/i18n/index.js'
 

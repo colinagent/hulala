@@ -543,6 +543,15 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
     changelog: argument => {
       changelog.show(argument)
     },
+    plugins: async () => {
+      const plugins = ctx.get('hulalaPlugins')
+      if (plugins === undefined) {
+        reducer.addError(t('plugins.error.unavailable'))
+        repaint()
+        return
+      }
+      await plugins.open()
+    },
     reasoning: () => {
       const mode = view.cycleReasoning()
       const label = mode === 'tail' ? 'reasoning.tail' : mode === 'full' ? 'reasoning.full' : 'reasoning.hidden'

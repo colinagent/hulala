@@ -53,7 +53,7 @@ test('the installer supplies Node instead of demanding one', () => {
   expect(script).toContain('node_line=${HULALA_NODE_LINE:-latest-v24.x}')
   expect(script).toContain("'https://nodejs.org/dist'")
   // The floor is what DeepSeek Harness declares, not the old 22.x line.
-  expect(script).toContain('Hulala needs Node.js 24.9+.')
+  expect(script).toContain('Hulala needs Node.js 24.22.3+.')
   expect(script).toContain('SHASUMS256.txt')
   // The runtime belongs to Hulala, inside its own state root, and `hulala
   // uninstall` removes exactly that directory. Nothing edits a shell profile to
@@ -243,8 +243,25 @@ test('a machine without Node is told what it needs, and nothing is downloaded', 
   const state = join(mkdtempSync(join(tmpdir(), 'hulala no node ')), 'state')
   const result = withoutNode(state, 'no-node-bin')
   expect(result.exitCode).toBe(1)
-  expect(result.stderr).toContain('Hulala runs on Node.js 24.9 or newer')
+  expect(result.stderr).toContain('Hulala runs on Node.js 24.22.3 or newer')
   expect(result.stderr).not.toContain('Downloading from')
+})
+
+test('the installer Node floor matches DeepSeek Harness engines', () => {
+  const driver = script.replace(/\nmain "\$@"\n$/, '\n') + '\nfor v in v24.9.0 v24.22.2 v24.22.3 v24.23.0 v25.0.0 v26.13.0 v26.13.1 v27.0.0; do if node_version_is_new_enough "$v"; then echo "$v ok"; else echo "$v old"; fi; done\n'
+  const result = Bun.spawnSync(['/bin/sh', '-c', driver], { stdout: 'pipe', stderr: 'pipe' })
+  expect(result.exitCode).toBe(0)
+  expect(result.stdout.toString()).toBe([
+    'v24.9.0 old',
+    'v24.22.2 old',
+    'v24.22.3 ok',
+    'v24.23.0 ok',
+    'v25.0.0 old',
+    'v26.13.0 old',
+    'v26.13.1 ok',
+    'v27.0.0 ok',
+    '',
+  ].join('\n'))
 })
 
 test('--yes is the one consent a client can give ahead of time', () => {
@@ -283,7 +300,7 @@ test('a Node this installer installed earlier is reused without asking', () => {
   const state = join(mkdtempSync(join(tmpdir(), 'hulala reuse node ')), 'state')
   const nodeRoot = join(state, 'runtime/node')
   mkdirSync(join(nodeRoot, 'node-test/bin'), { recursive: true })
-  writeFileSync(join(nodeRoot, 'node-test/bin/node'), '#!/bin/sh\ncase "$1" in --version) echo v24.9.0 ;; esac\n')
+  writeFileSync(join(nodeRoot, 'node-test/bin/node'), '#!/bin/sh\ncase "$1" in --version) echo v24.22.3 ;; esac\n')
   chmodSync(join(nodeRoot, 'node-test/bin/node'), 0o755)
   mkdirSync(join(nodeRoot, 'bin'), { recursive: true })
   writeFileSync(join(nodeRoot, 'bin/node'), '#!/bin/sh\nexec "' + join(nodeRoot, 'node-test/bin/node') + '" "$@"\n')
@@ -292,7 +309,7 @@ test('a Node this installer installed earlier is reused without asking', () => {
   const result = withoutNode(state, 'stored-node-bin')
   // No prompt and no requirement error: it moved on to the download, which this
   // fixture cannot reach because the limited PATH has no curl or wget.
-  expect(result.stderr).not.toContain('Hulala runs on Node.js 24.9 or newer')
+  expect(result.stderr).not.toContain('Hulala runs on Node.js 24.22.3 or newer')
   expect(result.stderr).toContain('Downloading from official source')
 })
 
@@ -302,10 +319,10 @@ test('the standalone Node install leaves one entry point that follows CURRENT', 
   // ~50 MB of Node, then claimed Node was still missing.
   const target = `${process.platform}-${process.arch}`
   const root = await mkdtemp(join(tmpdir(), 'hulala standalone node '))
-  const name = `node-v24.9.0-${target}`
+  const name = `node-v24.22.3-${target}`
   const mirror = join(root, 'mirror')
   mkdirSync(join(mirror, name, 'bin'), { recursive: true })
-  await writeFile(join(mirror, name, 'bin/node'), '#!/bin/sh\ncase "$1" in --version) echo v24.9.0 ;; *) echo stub ;; esac\n', { mode: 0o755 })
+  await writeFile(join(mirror, name, 'bin/node'), '#!/bin/sh\ncase "$1" in --version) echo v24.22.3 ;; *) echo stub ;; esac\n', { mode: 0o755 })
   // The downloader strips what Hulala does not run but keeps the npm tree the
   // release install needs; the npm symlink becomes a real script.
   await writeFile(join(mirror, name, 'bin/npm'), '#!/bin/sh\necho npm\n', { mode: 0o755 })
@@ -331,7 +348,7 @@ test('the standalone Node install leaves one entry point that follows CURRENT', 
       ...process.env, HULALA_NODE_BASE: `http://127.0.0.1:${server.port}`,
     })
     expect(result.exitCode).toBe(0)
-    expect(result.stderr).toContain('Node.js 24.9.0 installed for Hulala')
+    expect(result.stderr).toContain('Node.js 24.22.3 installed for Hulala')
     expect(result.stderr).toContain('other tools need their own')
     expect(readFileSync(join(nodeRoot, 'CURRENT'), 'utf8')).toBe(name + '\n')
     const entry = join(nodeRoot, 'bin/node')
@@ -339,7 +356,7 @@ test('the standalone Node install leaves one entry point that follows CURRENT', 
     expect(statSync(entry).mode & 0o111).not.toBe(0)
     // The entry point names no version, so a later CURRENT change keeps working.
     expect(readFileSync(entry, 'utf8')).not.toContain(name)
-    expect((await run([entry, '--version'], { ...process.env })).stdout.trim()).toBe('v24.9.0')
+    expect((await run([entry, '--version'], { ...process.env })).stdout.trim()).toBe('v24.22.3')
     // The version directory's npm symlink is gone; a real script next to bin/node
     // runs the npm the release install needs for `npm ci`.
     expect(existsSync(join(nodeRoot, name, 'bin/npm'))).toBe(false)
@@ -437,6 +454,11 @@ test('the rendered installer produces an installation that hulala can update and
     }))
     const home = join(root, 'home'), bin = join(root, 'bin')
     mkdirSync(bin, { recursive: true })
+    // Report the required floor while executing the host Node, so the test does
+    // not depend on which Node version happens to be installed where it runs.
+    const hostNode = Bun.which('node') ?? process.execPath
+    await writeFile(join(bin, 'node'), `#!/bin/sh\nif [ "$#" -eq 1 ] && [ "$1" = "--version" ]; then echo v24.22.3; exit 0; fi\nexec "${hostNode}" "$@"\n`)
+    chmodSync(join(bin, 'node'), 0o755)
     // Async spawn: the mirror in this process must keep serving during the run.
     // HOME points at the fixture so shell profile registration stays inside it,
     // and the command directory is already on PATH so installing edits no profile
@@ -472,7 +494,7 @@ test('the rendered installer produces an installation that hulala can update and
     expect(statSync(join(home, 'bin/nvim')).isFile()).toBe(true)
     expect(lstatSync(join(home, 'bin/nvim')).isSymbolicLink()).toBe(false)
 
-    const exited = await run([join(bin, 'hulala'), '--version'])
+    const exited = await run([join(bin, 'hulala'), '--version'], { ...process.env, PATH: `${bin}:${process.env.PATH}` })
     expect(exited.stderr).toBe('')
     expect(exited.exitCode).toBe(0)
     expect(exited.stdout.trim()).toBe(version)

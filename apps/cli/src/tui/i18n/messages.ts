@@ -40,6 +40,7 @@ export interface MessageTable {
   'slash.rename': string
   'slash.cancel': string
   'slash.status': string
+  'slash.plugins': string
   'slash.changelog': string
   'slash.editor': string
   'slash.terminal': string
@@ -213,6 +214,87 @@ export interface MessageTable {
   'permission.preset.fullAccess': string
   'permission.preset.custom': string
   'permission.preset.auto': string
+
+  'plugins.title': string
+  'plugins.builtIn': string
+  'plugins.empty': string
+  'plugins.readOnly': string
+  'plugins.value.on': string
+  'plugins.value.off': string
+  'plugins.status.busy': string
+  'plugins.status.saved': string
+  'plugins.status.refreshing': string
+  'plugins.error.unavailable': string
+  'plugins.error.integer': string
+  'plugins.error.minimum': (params: { min: number }) => string
+  'plugins.error.range': (params: { min: number; max: number }) => string
+  'plugins.footer.list': string
+  'plugins.footer.detail': string
+  'plugins.footer.cua': string
+  'plugins.footer.models': string
+  'plugins.footer.choice': string
+  'plugins.footer.edit': string
+  'plugins.subagent.title': string
+  'plugins.subagent.description': string
+  'plugins.subagent.maxDepth': string
+  'plugins.subagent.maxActive': string
+  'plugins.subagent.models': string
+  'plugins.subagent.modelSelection': string
+  'plugins.subagent.defaultModel': string
+  'plugins.subagent.inherit': string
+  'plugins.subagent.allowedModels': string
+  'plugins.subagent.modelsOn': (params: { count: number }) => string
+  'plugins.subagent.modelsOff': string
+  'plugins.subagent.needModel': string
+  'plugins.subagent.unavailable': string
+  'plugins.web.title': string
+  'plugins.web.description': string
+  'plugins.web.searchProvider': string
+  'plugins.web.fetchProvider': string
+  'plugins.web.automatic': string
+  'plugins.web.count': string
+  'plugins.web.searchBilling': string
+  'plugins.web.fetchBilling': string
+  'plugins.web.legacyMaxUses': string
+  'plugins.web.provider.searchApi': string
+  'plugins.web.provider.legacySearch': string
+  'plugins.web.provider.localFetch': string
+  'plugins.web.provider.fetchApi': string
+  'plugins.billing.auto': string
+  'plugins.billing.account': string
+  'plugins.billing.apiKey': string
+  'plugins.agentLoop.title': string
+  'plugins.agentLoop.description': string
+  'plugins.agentLoop.maxParallel': string
+  'plugins.shell.title': string
+  'plugins.shell.description': string
+  'plugins.shell.timeout': string
+  'plugins.shell.maxOutput': string
+  'plugins.cua.title': string
+  'plugins.cua.description': string
+  'plugins.cua.enable': string
+  'plugins.cua.permissions': string
+  'plugins.cua.permission.accessibility': string
+  'plugins.cua.permission.screenRecording': string
+  'plugins.cua.allowed': string
+  'plugins.cua.notAllowed': string
+  'plugins.cua.unknown': string
+  'plugins.cua.needEnable': string
+  'plugins.cua.statusFailed': (params: { reason: string }) => string
+  'plugins.cua.preferences': string
+  'plugins.cua.allowSystemInput': string
+  'plugins.cua.showPreview': string
+  'plugins.cua.showAnimations': string
+  'plugins.cua.windowsDesktop': string
+  'plugins.cua.windowsUnlocked': string
+  'plugins.cua.windowsLocked': string
+  'plugins.cua.windowsUnknown': string
+  'plugins.cua.windowsCapture': string
+  'plugins.cua.windowsCaptureAvailable': string
+  'plugins.cua.windowsCaptureUnavailable': string
+  'plugins.cua.helper': string
+  'plugins.cua.permissionRequested': string
+  'plugins.cua.settingsOpened': string
 
   'status.disconnected': (params: { restart: string }) => string
   'status.update': (params: { version: string }) => string

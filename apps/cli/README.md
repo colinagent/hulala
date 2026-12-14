@@ -31,7 +31,13 @@ so a slept laptop or a roamed network reconnects this window instead of ending
 it; a Host that was replaced underneath the window (an update, a restart) is
 re-attached as a new process. `/help` inside the client lists `/sessions`,
 `/new`, `/model`, `/permission`, `/thinking`, `/reasoning`, `/cancel`,
-`/status`, `/editor`, `/terminal`, `/language` and `/quit`.
+`/status`, `/plugins`, `/editor`, `/terminal`, `/language` and `/quit`.
+`/plugins` opens built-in plugin settings over the Host's profile sections:
+Subagent limits and model selection, web search/fetch providers, Agent loop
+parallel calls, Shell limits, and Computer use. The page keeps upstream defaults
+(Computer use is off until enabled), saves single fields with revision fencing,
+and shows macOS Accessibility and Screen Recording status with actions to request
+each permission or open System Settings.
 `Shift-Tab` cycles the thinking level in place, and the footer names the level in
 effect next to the model; a choice made there (or in `/model`) is also the default
 DeepSeek Harness saves for new Sessions. `/permission` takes no argument and lists the
@@ -674,7 +680,7 @@ file changes. Without the helper nothing breaks: the panels simply keep whatever
 source the user has selected. A window whose terminal streams were injected (a
 test) leaves the input source alone, because changing it is machine-wide.
 
-The package needs Node.js 24.9+ (DeepSeek Harness's own floor), which it does not
+The package needs Node.js 24.22.3+ (DeepSeek Harness's own floor), which it does not
 carry. `install.sh` takes the machine's own Node when it is new enough, and
 otherwise offers to install one (Homebrew, `apt-get`, `apk`, or a SHA-256 verified
 standalone archive in `$HULALA_HOME/runtime/node`) before it offers the extracted

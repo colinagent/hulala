@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resolveRuntimePaths } from '../src/index'
 import { bootRepositoryHarness, seedHostProfile } from '../src/in-process'
-import { readCreatorMode, writeCreatorMode } from '../src/creator'
 import { bootInNode } from './support/nodeBoot'
 
 const REPOSITORY_ROOT = join(import.meta.dir, '..', '..', '..')
@@ -32,11 +31,12 @@ test('composes the Host from DSH\'s own profile bundles', async () => {
   try {
     const paths = resolveRuntimePaths({ root })
     const profileDir = await seedHostProfile(paths, REPOSITORY_ROOT)
-    // DSH's `web` profile template, plus the one bundle this Host adds.
+    // DSH's `web` profile template, plus the bundles this Host adds.
     expect((await readProfileManifest(root)).dsh?.profile?.bundles).toEqual([
       '@deepseek-ai/dsh-base',
       '@deepseek-ai/dsh-web-app',
       '@colinagent/dsh-mcp',
+      '@colinagent/hulala-bot',
     ])
     // Nothing of ours re-declares a bundle row: the profile patch holds only
     // id-level overrides, so no upstream row is duplicated or frozen here.
@@ -45,10 +45,33 @@ test('composes the Host from DSH\'s own profile bundles', async () => {
     expect(patch.map(entry => entry.id)).toEqual([
       'plugin-package-inventory-deepseek',
       'session-log-deepseek',
-      'cordis-host-runner',
-      'cordis-inspect-providers',
+      'harness-dev-context',
+      'hulala-bot',
     ])
+    expect(patch).toContainEqual({ id: 'harness-dev-context', disabled: true })
+    // Bundled by default, but without a bot config the row stays disabled.
+    expect(patch).toContainEqual({ id: 'hulala-bot', disabled: true })
     expect(JSON.stringify(patch)).not.toContain('agent-loop')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+
+test('enables the bundled bot once its config exists', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hulala-runtime-bot-config-'))
+  try {
+    const paths = resolveRuntimePaths({ root })
+    const profileDir = await seedHostProfile(paths, REPOSITORY_ROOT)
+    const patchPath = join(profileDir, 'cordis.patch.yml')
+    expect(JSON.parse(await readFile(patchPath, 'utf8'))).toContainEqual({ id: 'hulala-bot', disabled: true })
+
+    await mkdir(join(paths.harnessDir, 'config', 'hulala-bot'), { recursive: true })
+    await writeFile(join(paths.harnessDir, 'config', 'hulala-bot', 'config.json'), '{"telegram":{"token":"x","allowedUsers":[1]}}')
+    await seedHostProfile(paths, REPOSITORY_ROOT)
+    const patch = JSON.parse(await readFile(patchPath, 'utf8')) as Array<{ id?: string }>
+    expect(patch.some(entry => entry.id === 'hulala-bot')).toBe(false)
+    expect((await readProfileManifest(root)).dsh?.profile?.bundles).toContain('@colinagent/hulala-bot')
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -71,8 +94,8 @@ test('boots the public Harness profile through DSH\'s own profile boot', async (
       authorization: true,
       workspaceRegistry: true,
       connection: true,
-      // Creator mode is opt-in, so a default boot has no inspect registry at all.
-      cordisInspect: false,
+      // DSH 0.3.0 mounts the inspect registry for every shipped preset.
+      cordisInspect: true,
     })
     expect(runtime.report.authorizationKeys).toContain('llm-pi-ai/openai-codex')
     expect(runtime.report.webServerPort).toBeGreaterThan(0)
@@ -91,7 +114,7 @@ test('the composition refuses a bundle that renamed an overridden row', async ()
     await writeFile(join(repositoryRoot, 'package.json'), '{"name":"stale-bundle-check"}')
     for (const [name, rows] of [
       ['dsh-base', ['workspace']],
-      ['dsh-web-app', ['cordis-host-runner', 'cordis-inspect-providers']],
+      ['dsh-web-app', ['cordis-host-runner']],
     ] as const) {
       const bundle = join(repositoryRoot, 'node_modules', '@deepseek-ai', name)
       await mkdir(bundle, { recursive: true })
@@ -109,36 +132,26 @@ test('the composition refuses a bundle that renamed an overridden row', async ()
   }
 })
 
-test('Creator mode adds the inspect registry, and turning it off removes it', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'hulala-runtime-creator-'))
-  const boot = async (): Promise<void> => {
+test('prunes the retired Creator row so shipped presets keep their inspect registry', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hulala-runtime-stale-host-row-'))
+  try {
+    // A profile seeded by a Host from before DSH 0.3.0 carries a disabled
+    // `cordis-host-runner` row. The bundle now owns that row and every shipped
+    // preset needs its inspect registry, so the Host must prune the old row.
+    const profile = join(root, 'harness', 'profiles', 'tui', 'cordis.patch.yml')
+    await mkdir(join(root, 'harness', 'profiles', 'tui'), { recursive: true })
+    await writeFile(profile, JSON.stringify([
+      { id: 'cordis-host-runner', disabled: true },
+    ]), 'utf8')
+
     const runtime = await bootInNode({ root, services: ['cordisInspect'] })
     try {
-      expect(runtime.report.services.cordisInspect).toBe(readCreatorMode(join(root, 'config')))
+      expect(runtime.report.services.cordisInspect).toBe(true)
     } finally {
       await runtime.stop()
     }
-  }
-  try {
-    const profile = join(root, 'harness', 'profiles', 'tui', 'cordis.patch.yml')
-    /** Whether the profile patch disables the Creator-mode rows. */
-    const creatorRowsDisabled = async (): Promise<boolean> => {
-      const patch = JSON.parse(await readFile(profile, 'utf8')) as Array<{ id?: string; disabled?: boolean }>
-      const rows = patch.filter(entry => entry.id === 'cordis-host-runner' || entry.id === 'cordis-inspect-providers')
-      expect(rows).toHaveLength(2)
-      expect(rows[0]?.disabled).toBe(rows[1]?.disabled)
-      return rows[0]?.disabled === true
-    }
-
-    writeCreatorMode(join(root, 'config'), true)
-    await boot()
-    expect(await creatorRowsDisabled()).toBe(false)
-
-    // Off must disable the rows a profile already enabled, not merely stop
-    // enabling them: the capability has to disappear.
-    writeCreatorMode(join(root, 'config'), false)
-    await boot()
-    expect(await creatorRowsDisabled()).toBe(true)
+    const patch = JSON.parse(await readFile(profile, 'utf8')) as Array<{ id?: string }>
+    expect(patch.some(entry => entry.id === 'cordis-host-runner')).toBe(false)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -207,6 +220,7 @@ test('replaces stale Host rows in an existing profile', async () => {
     expect(text).not.toContain('agent-loop-selector')
     expect(text).not.toContain('"id": "workspace"')
     expect(text).toContain('"id": "session-log-deepseek"')
+    expect(text).toContain('"id": "harness-dev-context"')
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -234,6 +248,8 @@ test('repairs a bundle link an older runtime left dangling', async () => {
     const again = await seedHostProfile(paths, REPOSITORY_ROOT)
     expect(await readlink(join(again, 'node_modules', '@colinagent', 'dsh-mcp'))).toBe(source)
     expect((await readProfileManifest(root)).dependencies?.['@colinagent/dsh-mcp']).toBe(`link:${source}`)
+    expect((await lstat(join(again, 'node_modules', '@colinagent', 'hulala-bot'))).isSymbolicLink()).toBeTrue()
+    expect((await readProfileManifest(root)).dependencies?.['@colinagent/hulala-bot']).toMatch(/^link:/u)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -273,10 +289,13 @@ test('links the bundles the user installed into their own DSH profile', async ()
     await expect(lstat(join(profileDir, 'node_modules', '@deepseek-ai', 'dsh-web-app'))).rejects.toThrow()
     expect(manifest.dsh?.profile?.bundles).toContain('@deepseek-ai/dsh-web-app')
     expect(manifest.hulala?.detected).toEqual(['demo-plugin'])
-    // The Host's own bundle comes from the runtime, not from the user's DSH.
+    // The Host's own bundles come from the runtime, not from the user's DSH.
     expect(manifest.dsh?.profile?.bundles).toContain('@colinagent/dsh-mcp')
     expect(manifest.dependencies?.['@colinagent/dsh-mcp']).toMatch(/^link:/u)
     expect((await lstat(join(profileDir, 'node_modules', '@colinagent', 'dsh-mcp'))).isSymbolicLink()).toBeTrue()
+    expect(manifest.dsh?.profile?.bundles).toContain('@colinagent/hulala-bot')
+    expect(manifest.dependencies?.['@colinagent/hulala-bot']).toMatch(/^link:/u)
+    expect((await lstat(join(profileDir, 'node_modules', '@colinagent', 'hulala-bot'))).isSymbolicLink()).toBeTrue()
     expect(manifest.hulala?.detected).toEqual(['demo-plugin'])
     expect((await lstat(join(profileDir, 'node_modules', 'demo-plugin'))).isSymbolicLink()).toBeTrue()
 
@@ -291,8 +310,9 @@ test('links the bundles the user installed into their own DSH profile', async ()
     }
     expect(refreshed.dsh?.profile?.bundles).not.toContain('demo-plugin')
     await expect(lstat(join(again, 'node_modules', 'demo-plugin'))).rejects.toThrow()
-    // Removing a user-installed bundle must not take the Host's own bundle with it.
+    // Removing a user-installed bundle must not take the Host's own bundles with it.
     expect(refreshed.dsh?.profile?.bundles).toContain('@colinagent/dsh-mcp')
+    expect(refreshed.dsh?.profile?.bundles).toContain('@colinagent/hulala-bot')
   } finally {
     if (previous === undefined) delete process.env.HULALA_DSH_DETECT_HOME
     else process.env.HULALA_DSH_DETECT_HOME = previous

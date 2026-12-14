@@ -275,7 +275,15 @@ test('hulala update replaces the installed version, keeps the previous one and r
   // update is picked up without rewriting a baked-in package path.
   const receipt = await installationReceipt(installRoot)
   expect(receipt.command).toBe(join(await realpath(binDir), 'hulala'))
-  const launched = Bun.spawnSync([receipt.command], { stdout: 'pipe', stderr: 'pipe' })
+  const nodeBin = join(root, 'node-bin')
+  const hostNode = Bun.which('node') ?? process.execPath
+  await mkdir(nodeBin, { recursive: true })
+  await writeFile(join(nodeBin, 'node'), `#!/bin/sh\nif [ "$#" -eq 1 ] && [ "$1" = "--version" ]; then echo v24.22.3; exit 0; fi\nexec "${hostNode}" "$@"\n`)
+  await chmod(join(nodeBin, 'node'), 0o755)
+  const launched = Bun.spawnSync([receipt.command], {
+    stdout: 'pipe', stderr: 'pipe',
+    env: { ...process.env, PATH: `${nodeBin}:${process.env.PATH ?? ''}` },
+  })
   expect(launched.exitCode).toBe(0)
   expect(launched.stdout.toString().trim()).toBe('2.0.0')
 

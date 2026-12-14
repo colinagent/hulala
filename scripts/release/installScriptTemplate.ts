@@ -3,7 +3,7 @@
  *
  * The archive carries the client, the embedded Host, and the bundled editor
  * binaries (`bin/nvim`, plus `bin/ime` on macOS), but no JavaScript runtime. A
- * machine without Node.js 24.9+ gets a SHA-256 verified standalone archive inside
+ * machine without Node.js 24.22.3+ gets a SHA-256 verified standalone archive inside
  * `<state root>/runtime/node` — never a package manager, so nothing outside the
  * state root changes — and the launcher reads that pointer, so nothing is added
  * to a shell profile. Before any download the installer compares the installed
@@ -134,7 +134,7 @@ check_writable() {
 # here: a verified standalone archive inside the state root, never a package
 # manager and never a system-wide install. Nothing is added to a shell profile
 # either way.
-node_requirement='Hulala needs Node.js 24.9+.'
+node_requirement='Hulala needs Node.js 24.22.3+.'
 # A machine behind a desktop proxy (Clash, Surge, V2Ray) usually has no proxy
 # environment variables: curl and npm read the environment, not the operating
 # system's proxy settings. Detect the system proxy once and export it for every
@@ -192,12 +192,26 @@ node_version_is_new_enough() {
   node_major=\${node_seen%%.*}
   node_rest=\${node_seen#*.}
   node_minor=\${node_rest%%.*}
+  node_rest=\${node_rest#*.}
+  node_patch=\${node_rest%%.*}
   node_minor=\${node_minor%%[!0-9]*}
   [ -n "$node_minor" ] || node_minor=0
-  case "$node_major$node_minor" in ''|*[!0-9]*) return 1 ;; esac
-  if [ "$node_major" -gt 24 ]; then return 0; fi
-  if [ "$node_major" -lt 24 ]; then return 1; fi
-  if [ "$node_minor" -ge 9 ]; then return 0; fi
+  node_patch=\${node_patch%%[!0-9]*}
+  [ -n "$node_patch" ] || node_patch=0
+  case "$node_major$node_minor$node_patch" in ''|*[!0-9]*) return 1 ;; esac
+  # DeepSeek Harness engines.node: ^24.22.3 || >=26.13.1.
+  if [ "$node_major" -eq 24 ]; then
+    if [ "$node_minor" -gt 22 ]; then return 0; fi
+    if [ "$node_minor" -eq 22 ] && [ "$node_patch" -ge 3 ]; then return 0; fi
+    return 1
+  fi
+  if [ "$node_major" -eq 25 ]; then return 1; fi
+  if [ "$node_major" -eq 26 ]; then
+    if [ "$node_minor" -gt 13 ]; then return 0; fi
+    if [ "$node_minor" -eq 13 ] && [ "$node_patch" -ge 1 ]; then return 0; fi
+    return 1
+  fi
+  if [ "$node_major" -ge 27 ]; then return 0; fi
   return 1
 }
 node_is_usable() {
@@ -387,7 +401,7 @@ check_node() {
   installed=$(node_bin_root)
   if [ -n "$installed" ]; then use_node_bin "$installed"; return 0; fi
   if install_node_interactive; then return 0; fi
-  echo 'Hulala runs on Node.js 24.9 or newer. Install Node (for example with Homebrew: brew install node, or from https://nodejs.org), then run this command again.' >&2
+  echo 'Hulala runs on Node.js 24.22.3 or newer (or 26.13.1+). Install Node (for example with Homebrew: brew install node, or from https://nodejs.org), then run this command again.' >&2
   exit 1
 }
 preflight() {

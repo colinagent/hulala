@@ -13,8 +13,8 @@
  * never into the state root, which is kept.
  *
  * The route is registered beside the editor channel and carries the same fence:
- * loopback, the Host's Host/Origin checks and the connection cookie
- * (`connection.requestRejection`). It accepts one bounded JSON body and writes
+ * loopback, the Host's Host/Origin checks and the route's authenticated
+ * carrier policy. It accepts one bounded JSON body and writes
  * one owner-only file into the temp directory; nothing here can name a path of
  * its own, so a paste can never write outside it.
  *
@@ -25,7 +25,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import type { HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
 
 /** Largest decoded file one paste may carry; the client refuses the same size earlier. */
@@ -199,10 +198,9 @@ export const name = 'hulala-api-paste'
 /** Cordis plugin object loaded by the Host assembly. */
 export const apiPastePlugin = {
   name,
-  inject: ['webServer', 'connection'],
+  inject: ['webServer'],
   apply(ctx: Context): void {
     const webServer = ctx.get('webServer') as WebServer
-    const connection = ctx.get('connection') as HostConnectionService
     // Resolved once, from this process's environment: the daemon that owns the
     // agent's tools decides where its own temp files live.
     const directory = join(tmpdir(), PASTE_DIRECTORY)
@@ -212,12 +210,6 @@ export const apiPastePlugin = {
         kind: 'exact',
         path: '/api/paste',
         handler: async (request, response) => {
-          const rejection = connection.requestRejection({ headers: request.headers })
-          if (rejection !== undefined) {
-            response.writeHead(rejection, { 'content-type': 'text/plain' })
-            response.end('Unauthorized')
-            return
-          }
           if (request.method !== 'POST') {
             respond(response, 405, { message: 'POST only' })
             return

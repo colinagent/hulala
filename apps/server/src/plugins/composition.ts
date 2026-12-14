@@ -15,7 +15,7 @@
  *
  * @module hulala-server/composition
  */
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import { PROFILE_SKIPS_SERVICE } from '@hulala/runtime/host'
 import type { PluginState } from '@hulala/host-client/node'
@@ -73,7 +73,7 @@ export function readComposition(ctx: Context): Composition {
   // The Loader is a shadow accessor, not a service: a plugin's own fork cannot
   // read it, but the root context that mounted it always can. DSH's own startup
   // diagnostics read the same accessor from the context they were given.
-  const loader = ctx.root.loader
+  const loader = ctx[Context.root].loader
   const packages = ctx.get('pluginPackages')
   const rows: PluginState[] = []
   for (const entry of loader.entries()) {

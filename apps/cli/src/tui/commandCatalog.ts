@@ -96,6 +96,7 @@ export const COMMANDS = [
   { name: 'rename', descriptionKey: 'slash.rename', argumentHint: '<title>', aliases: ['name'], group: 'session', requiresArgument: true },
   { name: 'cancel', descriptionKey: 'slash.cancel', action: 'app.interrupt', group: 'session' },
   { name: 'status', descriptionKey: 'slash.status', group: 'session' },
+  { name: 'plugins', descriptionKey: 'slash.plugins', group: 'app' },
   { name: 'changelog', descriptionKey: 'slash.changelog', argumentHint: '[version|all]', group: 'app' },
   { name: 'editor', descriptionKey: 'slash.editor', action: 'panel.editor', group: 'frame' },
   { name: 'terminal', descriptionKey: 'slash.terminal', action: 'panel.terminal', aliases: ['shell'], group: 'frame' },

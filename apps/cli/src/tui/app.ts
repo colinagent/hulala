@@ -63,6 +63,7 @@ import { inputPlugin } from './plugins/input.js'
 import { lifecyclePlugin } from './plugins/lifecycle.js'
 import { commandsPlugin } from './plugins/commands.js'
 import { changelogPlugin } from './plugins/changelog.js'
+import { pluginsPlugin } from './plugins/plugins.js'
 import { startupPlugin } from './plugins/startup.js'
 import { viewPlugin } from './plugins/view.js'
 import { terminalPlugin } from './plugins/terminal.js'
@@ -353,6 +354,7 @@ export async function runTerminalClient(options: RunTerminalOptions): Promise<nu
     await ctx.plugin(startupPlugin)
     // Before the command surface: `/changelog` reads the service it provides.
     await ctx.plugin(changelogPlugin, { dataRoot })
+    await ctx.plugin(pluginsPlugin, { color: colorEnabled() })
     await ctx.plugin(commandsPlugin, { color: colorEnabled() })
     await ctx.plugin(inputPlugin, { debug: debugLog })
     const applyUpdate = options.applyUpdate ?? (production ? defaultApplyUpdate : undefined)
