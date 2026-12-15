@@ -3,14 +3,14 @@
  *
  * This is the surface a reader opens when the shortcut has been forgotten (or
  * cannot be delivered at all — a Command chord needs the Kitty keyboard protocol).
- * Because it is a modal and not part of the composer, it opens from the rail, from
- * Neovim and from the terminal column, and from a frame whose conversation column
- * is put away. Enter runs the highlighted command; a command that cannot run
- * without its argument is handed back to the composer pre-filled instead.
+ * It takes the composer's place in the dock like pi's editor-slot dialogs, framed
+ * by full-width rules top and bottom; only a frame with no composer (the
+ * conversation put away) falls back to a bottom overlay. Enter runs the
+ * highlighted command; a command that cannot run without its argument is handed
+ * back to the composer pre-filled instead.
  *
  * The rows are the same catalog rows `/help` and the `/` menu print — name,
- * description, shortcut — only in the middle of the screen rather than above the
- * composer.
+ * description, shortcut — laid out as the dock panel rather than a floating box.
  *
  * @module hulala-cli/tui/view/overlays/commandPalette
  */
@@ -111,7 +111,7 @@ export class CommandPaletteOverlay implements Component {
 
     if (items.length === 0) {
       body.push(s.dim(t('palette.noMatch')))
-      return panel(width, t('palette.title'), body, [s.dim(t('palette.footer'))])
+      return panel(width, t('palette.title'), body, [s.dim(t('palette.footer'))], { color: this.options.color })
     }
 
     // The window follows the cursor through the rows, headings included, so the
@@ -128,7 +128,7 @@ export class CommandPaletteOverlay implements Component {
       body.push(this.itemRow(row.entry, row.index === this.cursor, inner, hintWidth, s))
     }
     if (rows.length > capacity) body.push(s.dim(`  (${this.cursor + 1}/${items.length})`))
-    return panel(width, t('palette.title'), body, [s.dim(t('palette.footer'))])
+    return panel(width, t('palette.title'), body, [s.dim(t('palette.footer'))], { color: this.options.color })
   }
 
   /** One command row: name, description, right-aligned shortcut. */

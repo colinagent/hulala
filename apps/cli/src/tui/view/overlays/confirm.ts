@@ -46,7 +46,7 @@ export class ConfirmOverlay implements Component {
     const body: string[] = [t('confirm.body')]
     if (this.options.failedSave === true) body.push(s.dim(t('confirm.failed')))
     const footer = [s.accent(t('confirm.footer'))]
-    return panel(width, t('confirm.title'), body, footer)
+    return panel(width, t('confirm.title'), body, footer, { color: this.options.color })
   }
 
   handleInput(data: string): void {

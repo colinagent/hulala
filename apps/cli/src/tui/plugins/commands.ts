@@ -397,11 +397,11 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
    * have left the reader.
    */
   const openPalette = async (): Promise<void> => {
-    const chosen = await overlays.modal<CatalogEntry | undefined>(done => new CommandPaletteOverlay({
+    const chosen = await overlays.dialog<CatalogEntry | undefined>(done => new CommandPaletteOverlay({
       color: config.color,
       rows: () => terminal.rows,
       onResolve: done,
-    }), { anchor: 'center', width: 78 })
+    }))
     if (chosen === undefined || lifecycle.closing) return
     if (chosen.requiresArgument === true) {
       editor.setText(`/${chosen.name} `)
@@ -439,11 +439,11 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
    */
   const handlers = {
     help: async () => {
-      await overlays.modal<undefined>(done => new HelpOverlay({
+      await overlays.dialog<undefined>(done => new HelpOverlay({
         color: config.color,
         rows: () => terminal.rows,
         onClose: () => done(undefined),
-      }), { anchor: 'center', width: 74 })
+      }))
     },
     language: async argument => {
       const code = argument === '' ? await language.pick() : parseLanguage(argument)

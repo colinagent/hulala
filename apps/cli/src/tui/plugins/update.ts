@@ -452,11 +452,11 @@ export function apply(ctx: Context, config: UpdatePluginConfig): void {
   /** The confirmation panel, with what this window would lose. */
   const confirmed = async (version: string): Promise<boolean> => {
     const running = Math.max(session.sessions.filter(entry => entry.running).length, reducer.busy ? 1 : 0)
-    const choice = await overlays.modal<'continue' | 'cancel'>(done => new UpdateConfirmOverlay({
+    const choice = await overlays.dialog<'continue' | 'cancel'>(done => new UpdateConfirmOverlay({
       color: config.color ?? false,
       facts: { version, running, panes: panes.running },
       onChoose: done,
-    }), { anchor: 'center', width: 72 }, { value: 'cancel' })
+    }), { cancel: { value: 'cancel' } })
     return choice === 'continue'
   }
 

@@ -59,7 +59,7 @@ export class LanguageOverlay implements Component {
       const line = `${index === this.cursor ? '›' : ' '} ${label}`
       body.push(index === this.cursor ? s.accent(line) : line)
     }
-    return panel(width, t('language.title'), body, [s.dim(t('language.footer'))])
+    return panel(width, t('language.title'), body, [s.dim(t('language.footer'))], { color: this.options.color })
   }
 
   handleInput(data: string): void {

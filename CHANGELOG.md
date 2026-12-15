@@ -13,6 +13,35 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-15
+
+### Changed
+
+- Terminal dialogs and the completion menu live in the composer's dock like pi:
+  `/help`, `/plugins`, the command palette, `/language`, `/remote`, update and
+  quit confirmations, and resume/approval/question cards replace the composer
+  between full-width rules instead of floating in the middle of the frame, and
+  the `/` completion menu opens below the input box instead of popping above it
+  over the conversation.
+
+### Fixed
+
+- The Computer use preference switches in `/plugins` now change the stored
+  flag. "Allow requests to use the system mouse and keyboard", "Show live
+  previews" and "Show operation animations" read the block flags (`true` means
+  Off) and then passed the already inverted value to a helper that inverted it
+  again, so every Enter reported Saved while writing the old value back and the
+  row never moved off or on. The page now reads the native provider's effective
+  system-input policy and writability, so a provider-pinned policy is shown as
+  read-only instead of offering a write that cannot change it.
+- Other `/plugins` controls now follow the official DSH pages: an allowed
+  Computer use permission opens System Settings for review while a missing one
+  requests the native guide, the Web search and fetch menus keep **Automatic**
+  and clear an override that selects the deployment-composed provider (choosing
+  a composed billing clears that override too, and endpoint-pinned billing is
+  marked read-only), built-in providers stay in the official menu order, and a
+  read-only settings document refuses writes before reaching the Host.
+
 ## [0.4.6] - 2026-12-14
 
 ### Added

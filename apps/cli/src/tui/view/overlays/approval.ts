@@ -1,11 +1,11 @@
 /**
- * Tool approval modal.
+ * Tool approval card, shown in the composer's dock when one is on screen.
  *
  * DSH's per-request approval seam only grants `allowed-once`; `rejected` and
  * `cancelled` are the other outcomes. `full-access` is the client's own intent:
  * it widens this Session's permission preset first and then answers
  * `allowed-once`, so the rest of this thread stops asking. Escape never
- * dismisses the modal so the user must make an explicit choice.
+ * dismisses the card so the user must make an explicit choice.
  *
  * @module hulala-cli/tui/view/overlays/approval
  */
@@ -18,7 +18,7 @@ import { panel } from './panel.js'
 import type { ImePolicy } from '../../pane/focus.js'
 
 /**
- * What the user chose in the approval modal.
+ * What the user chose in the approval card.
  *
  * The first three are Host outcomes; `full-access` is answered as
  * `allowed-once` after the caller switches the Session's permission preset.
@@ -69,9 +69,10 @@ export class ApprovalOverlay implements Component {
     // the footer are the panel's own, and a row above and below keep it off the
     // frame's edges. What is left is the reason's budget.
     const rows = this.options.rows?.()
-    return panel(panelWidth, t('approval.title'), body, footer, rows === undefined
-      ? {}
-      : { maxBodyRows: Math.max(3, rows - 5) })
+    return panel(panelWidth, t('approval.title'), body, footer, {
+      color: this.options.color,
+      ...(rows === undefined ? {} : { maxBodyRows: Math.max(3, rows - 6) }),
+    })
   }
 
   handleInput(data: string): void {

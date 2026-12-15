@@ -3,7 +3,7 @@
  *
  * The Host owns the settings values and their defaults; this plugin only reads
  * the initial snapshot, hands the overlay the revision-fenced write methods, and
- * lets the overlay repaint the modal after each asynchronous settlement.
+ * lets the panel repaint itself after each asynchronous settlement.
  *
  * @module hulala-cli/tui/plugins/plugins
  */
@@ -55,7 +55,7 @@ export function apply(ctx: Context, config: PluginsPluginConfig): void {
     }
     const requestPermission = backend.cuaRequestPermission
     const openSettings = backend.cuaOpenSettings
-    await overlays.modal<undefined>(done => new PluginSettingsOverlay({
+    await overlays.dialog<undefined>(done => new PluginSettingsOverlay({
       color: config.color,
       rows: () => terminal.rows,
       snapshot,
@@ -71,7 +71,7 @@ export function apply(ctx: Context, config: PluginsPluginConfig): void {
         : { openCuaSettings: async (permission, locale) => { await openSettings.call(backend, permission, locale) } }),
       redraw: () => { render.request() },
       onClose: () => done(undefined),
-    }), { anchor: 'center', width: 78 })
+    }))
   }
 
   ctx.provide('hulalaPlugins', { open })

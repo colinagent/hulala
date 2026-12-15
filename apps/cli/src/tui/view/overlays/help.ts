@@ -1,14 +1,14 @@
 /**
- * Help modal: the key reference, and the command list with its shortcuts.
+ * Help panel: the key reference, and the command list with its shortcuts.
  *
  * The words come from the message table and the keys come from the active keymap
  * (`config/keybindings.json`), so a rebound key is what this panel prints — the
  * one rule it shares with the startup banner and the command palette.
  *
- * The command list is curated rather than the whole catalog: the panel has to fit
- * above the composer on a short terminal, and the palette (`Shift-Cmd-K`) is the
- * complete, searchable version. Descriptions come from the same catalog the
- * palette and the `/` menu read.
+ * The command list is curated rather than the whole catalog: the panel takes the
+ * composer's place in the dock and has to fit a short terminal, and the palette
+ * (`Shift-Cmd-K`) is the complete, searchable version. Descriptions come from
+ * the same catalog the palette and the `/` menu read.
  *
  * @module hulala-cli/tui/view/overlays/help
  */
@@ -137,10 +137,10 @@ export class HelpOverlay implements Component {
     const s = buildStyles(this.options.color)
     const panelWidth = width
     const inner = panelWidth - 4
-    // Title and footer take two rows and both must survive: pi-tui clamps a
-    // modal to the terminal height, so a short terminal drops trailing detail
-    // rows instead of the close hint.
-    const budget = Math.max(1, (this.options.rows?.() ?? 24) - 2)
+    // Panel chrome (top rule, title, close hint, bottom rule) and the status
+    // band plus one transcript row stay on screen; a short terminal drops
+    // trailing detail rows instead of the close hint.
+    const budget = Math.max(1, (this.options.rows?.() ?? 24) - 6)
     const entries = COMMANDS
       .map(name => catalogEntry(name))
       .filter((entry): entry is CatalogEntry => entry !== undefined)
@@ -173,7 +173,9 @@ export class HelpOverlay implements Component {
     ]) {
       lines.push(s.dim(truncateToWidth(line, inner)))
     }
-    return panel(panelWidth, t('help.title'), lines.slice(0, budget), [s.dim(t('help.close'))])
+    return panel(panelWidth, t('help.title'), lines.slice(0, budget), [s.dim(t('help.close'))], {
+      color: this.options.color,
+    })
   }
 
   handleInput(_data: string): void {

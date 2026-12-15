@@ -1,5 +1,5 @@
 /**
- * `/plugins`: built-in plugin settings as a terminal page.
+ * `/plugins`: built-in plugin settings as a terminal dock panel.
  *
  * The page is the terminal counterpart of DSH's Built-in plugin settings:
  * Subagent limits and model selection, web search/fetch providers, the agent
@@ -95,7 +95,7 @@ export interface PluginSettingsOverlayOptions {
   readonly color: boolean
   /** Terminal rows, so a short terminal keeps the title and footer visible. */
   rows(): number
-  /** The Host's settings view read before the modal opened. */
+  /** The Host's settings view read before the panel opened. */
   readonly snapshot: TerminalPluginSettings
   /** Re-read the Host settings after a write or refresh. */
   readonly load: () => Promise<TerminalPluginSettings>
@@ -107,7 +107,7 @@ export interface PluginSettingsOverlayOptions {
   ) => Promise<void>
   readonly requestCuaPermission?: (permission: TerminalCuaPermission, locale: string) => Promise<void>
   readonly openCuaSettings?: (permission: TerminalCuaPermission, locale: string) => Promise<void>
-  /** Repaint the modal after an asynchronous state change. */
+  /** Repaint the panel after an asynchronous state change. */
   readonly redraw: () => void
   readonly onClose: () => void
 }
@@ -195,7 +195,7 @@ export class PluginSettingsOverlay implements Component {
 
   private groups(): GroupDef[] {
     const groups: GroupDef[] = []
-    if (this.snapshot.subagent !== undefined) {
+    if (this.snapshot.subagent !== undefined || this.snapshot.subagentModels !== undefined) {
       groups.push({
         id: 'subagent',
         title: t('plugins.subagent.title'),
@@ -277,6 +277,12 @@ export class PluginSettingsOverlay implements Component {
     operations: readonly TerminalPluginSettingOperation[],
     revision: number,
   ): Promise<void> {
+    if (!this.snapshot.writable) {
+      this.error = t('plugins.readOnly')
+      this.notice = undefined
+      this.repaint()
+      return
+    }
     await this.withBusy(async () => {
       await this.options.mutate(namespace, operations, revision)
       await this.reload()
@@ -389,13 +395,21 @@ export class PluginSettingsOverlay implements Component {
     this.editNumber({ title, initial: value, min, ...(max === undefined ? {} : { max }), namespace, path, revision })
   }
 
+  /**
+   * Flip a stored boolean through the Host's revision-fenced settings write.
+   *
+   * `current` is the stored field value, not the On/Off label: for
+   * `blockSystemInput`, `blockPreview` and `blockAnimations` a stored `true`
+   * renders as Off, so passing the inverted display state here would write the
+   * old value back and leave the row unchanged.
+   */
   private async toggleBoolean(
     namespace: string,
     path: readonly string[],
-    value: boolean,
+    current: boolean,
     revision: number,
   ): Promise<void> {
-    await this.applyMutation(namespace, [{ op: 'set', path, value: !value }], revision)
+    await this.applyMutation(namespace, [{ op: 'set', path, value: !current }], revision)
   }
 
   private async cuaPermissionAction(permission: TerminalCuaPermission, open: boolean): Promise<void> {
@@ -423,58 +437,59 @@ export class PluginSettingsOverlay implements Component {
     const rows: FieldRow[] = []
     if (group === 'subagent') {
       const section = snap.subagent
-      if (section === undefined) return rows
-      rows.push({
-        kind: 'number',
-        id: 'maxDepth',
-        label: t('plugins.subagent.maxDepth'),
-        value: String(section.maxDepth),
-        perform: () => {
-          this.editNumber({
-            title: t('plugins.subagent.maxDepth'),
-            initial: section.maxDepth,
-            min: 0,
-            namespace: section.namespace,
-            path: ['maxDepth'],
-            revision: section.revision,
-          })
-        },
-      })
-      rows.push({
-        kind: 'number',
-        id: 'maxActiveSubagents',
-        label: t('plugins.subagent.maxActive'),
-        value: String(section.maxActiveSubagents),
-        perform: () => {
-          this.editNumber({
-            title: t('plugins.subagent.maxActive'),
-            initial: section.maxActiveSubagents,
-            min: 1,
-            namespace: section.namespace,
-            path: ['maxActiveSubagents'],
-            revision: section.revision,
-          })
-        },
-      })
+      if (section !== undefined) {
+        rows.push({
+          kind: 'number',
+          id: 'maxDepth',
+          label: t('plugins.subagent.maxDepth'),
+          value: String(section.maxDepth),
+          perform: () => {
+            this.editNumber({
+              title: t('plugins.subagent.maxDepth'),
+              initial: section.maxDepth,
+              min: 0,
+              namespace: section.namespace,
+              path: ['maxDepth'],
+              revision: section.revision,
+            })
+          },
+        })
+        rows.push({
+          kind: 'number',
+          id: 'maxActiveSubagents',
+          label: t('plugins.subagent.maxActive'),
+          value: String(section.maxActiveSubagents),
+          perform: () => {
+            this.editNumber({
+              title: t('plugins.subagent.maxActive'),
+              initial: section.maxActiveSubagents,
+              min: 1,
+              namespace: section.namespace,
+              path: ['maxActiveSubagents'],
+              revision: section.revision,
+            })
+          },
+        })
+      }
       const models = snap.subagentModels
-      rows.push({
-        kind: 'action',
-        id: 'subagent-models',
-        label: t('plugins.subagent.models'),
-        value: models === undefined
-          ? t('plugins.subagent.unavailable')
-          : models.enabled
+      if (models !== undefined) {
+        rows.push({
+          kind: 'action',
+          id: 'subagent-models',
+          label: t('plugins.subagent.models'),
+          value: models.enabled
             ? t('plugins.subagent.modelsOn', { count: models.allowedModels.length })
             : t('plugins.subagent.modelsOff'),
-        perform: () => { this.openSubagentModels() },
-      })
+          perform: () => { this.openSubagentModels() },
+        })
+      }
       return rows
     }
     if (group === 'web') {
       const section = snap.web
       if (section === undefined) return rows
       const searchEntries: ChoiceOption[] = []
-      if (section.searchProvider === undefined) {
+      if (section.searchBase === undefined) {
         searchEntries.push({ id: '', label: t('plugins.web.automatic') })
       }
       for (const option of section.searchOptions) {
@@ -494,19 +509,21 @@ export class PluginSettingsOverlay implements Component {
             selectedId: section.searchProvider ?? '',
             cursor: Math.max(0, searchEntries.findIndex(option => option.id === (section.searchProvider ?? ''))),
             onPick: async (id) => {
-              await this.applyMutation(
-                section.namespace,
-                [id === '' ? { op: 'unset', path: ['searchProvider'] } : { op: 'set', path: ['searchProvider'], value: id }],
-                section.revision,
-              )
+              const operation: TerminalPluginSettingOperation = id === '' || id === section.searchBase
+                ? { op: 'unset', path: ['searchProvider'] }
+                : { op: 'set', path: ['searchProvider'], value: id }
+              await this.applyMutation(section.namespace, [operation], section.revision)
             },
           })
         },
       })
-      const fetchEntries = section.fetchOptions.map(option => ({
-        id: option.id,
-        label: providerLabel(option.id, section.fetchOptions),
-      }))
+      const fetchEntries: ChoiceOption[] = []
+      if (section.fetchBase === undefined) {
+        fetchEntries.push({ id: '', label: t('plugins.web.automatic') })
+      }
+      for (const option of section.fetchOptions) {
+        fetchEntries.push({ id: option.id, label: providerLabel(option.id, section.fetchOptions) })
+      }
       rows.push({
         kind: 'choice',
         id: 'fetchProvider',
@@ -521,11 +538,10 @@ export class PluginSettingsOverlay implements Component {
             selectedId: section.fetchProvider ?? '',
             cursor: Math.max(0, fetchEntries.findIndex(option => option.id === (section.fetchProvider ?? ''))),
             onPick: async (id) => {
-              await this.applyMutation(
-                section.namespace,
-                [id === '' ? { op: 'unset', path: ['fetchProvider'] } : { op: 'set', path: ['fetchProvider'], value: id }],
-                section.revision,
-              )
+              const operation: TerminalPluginSettingOperation = id === '' || id === section.fetchBase
+                ? { op: 'unset', path: ['fetchProvider'] }
+                : { op: 'set', path: ['fetchProvider'], value: id }
+              await this.applyMutation(section.namespace, [operation], section.revision)
             },
           })
         },
@@ -553,27 +569,32 @@ export class PluginSettingsOverlay implements Component {
           kind: 'choice',
           id: 'searchBilling',
           label: t('plugins.web.searchBilling'),
-          value: billingLabel(api.searchBilling),
-          perform: () => {
-            const options: ChoiceOption[] = [
-              { id: 'auto', label: billingLabel('auto') },
-              { id: 'account', label: billingLabel('account') },
-              { id: 'api-key', label: billingLabel('api-key') },
-            ]
-            this.openChoice({
-              title: t('plugins.web.searchBilling'),
-              options,
-              selectedId: api.searchBilling,
-              cursor: Math.max(0, options.findIndex(option => option.id === api.searchBilling)),
-              onPick: async (id) => {
-                await this.applyMutation(
-                  api.namespace,
-                  [{ op: 'set', path: ['searchBilling'], value: id }],
-                  api.revision,
-                )
-              },
-            })
-          },
+          value: api.searchBillingLocked
+            ? `${billingLabel(api.searchBilling)} · ${t('plugins.web.billingLocked')}`
+            : billingLabel(api.searchBilling),
+          ...(api.searchBillingLocked
+            ? {}
+            : {
+                perform: () => {
+                  const options: ChoiceOption[] = [
+                    { id: 'auto', label: billingLabel('auto') },
+                    { id: 'account', label: billingLabel('account') },
+                    { id: 'api-key', label: billingLabel('api-key') },
+                  ]
+                  this.openChoice({
+                    title: t('plugins.web.searchBilling'),
+                    options,
+                    selectedId: api.searchBilling,
+                    cursor: Math.max(0, options.findIndex(option => option.id === api.searchBilling)),
+                    onPick: async (id) => {
+                      const operation: TerminalPluginSettingOperation = id === api.searchBillingBase
+                        ? { op: 'unset', path: ['searchBilling'] }
+                        : { op: 'set', path: ['searchBilling'], value: id }
+                      await this.applyMutation(api.namespace, [operation], api.revision)
+                    },
+                  })
+                },
+              }),
         })
       }
       if (section.fetchProvider === 'deepseek-fetch-api' && api !== undefined) {
@@ -581,27 +602,32 @@ export class PluginSettingsOverlay implements Component {
           kind: 'choice',
           id: 'fetchBilling',
           label: t('plugins.web.fetchBilling'),
-          value: billingLabel(api.fetchBilling),
-          perform: () => {
-            const options: ChoiceOption[] = [
-              { id: 'auto', label: billingLabel('auto') },
-              { id: 'account', label: billingLabel('account') },
-              { id: 'api-key', label: billingLabel('api-key') },
-            ]
-            this.openChoice({
-              title: t('plugins.web.fetchBilling'),
-              options,
-              selectedId: api.fetchBilling,
-              cursor: Math.max(0, options.findIndex(option => option.id === api.fetchBilling)),
-              onPick: async (id) => {
-                await this.applyMutation(
-                  api.namespace,
-                  [{ op: 'set', path: ['fetchBilling'], value: id }],
-                  api.revision,
-                )
-              },
-            })
-          },
+          value: api.fetchBillingLocked
+            ? `${billingLabel(api.fetchBilling)} · ${t('plugins.web.billingLocked')}`
+            : billingLabel(api.fetchBilling),
+          ...(api.fetchBillingLocked
+            ? {}
+            : {
+                perform: () => {
+                  const options: ChoiceOption[] = [
+                    { id: 'auto', label: billingLabel('auto') },
+                    { id: 'account', label: billingLabel('account') },
+                    { id: 'api-key', label: billingLabel('api-key') },
+                  ]
+                  this.openChoice({
+                    title: t('plugins.web.fetchBilling'),
+                    options,
+                    selectedId: api.fetchBilling,
+                    cursor: Math.max(0, options.findIndex(option => option.id === api.fetchBilling)),
+                    onPick: async (id) => {
+                      const operation: TerminalPluginSettingOperation = id === api.fetchBillingBase
+                        ? { op: 'unset', path: ['fetchBilling'] }
+                        : { op: 'set', path: ['fetchBilling'], value: id }
+                      await this.applyMutation(api.namespace, [operation], api.revision)
+                    },
+                  })
+                },
+              }),
         })
       }
       if (section.searchProvider === 'deepseek-official' && section.legacy !== undefined) {
@@ -712,7 +738,9 @@ export class PluginSettingsOverlay implements Component {
         label,
         value: t(allowed ? 'plugins.cua.allowed' : 'plugins.cua.notAllowed'),
         permission: id,
-        perform: () => this.cuaPermissionAction(id, false),
+        // The official panel requests a missing permission and opens System
+        // Settings for an allowed one so the user can revoke or review it.
+        perform: () => this.cuaPermissionAction(id, allowed),
       })
       rows.push(permissionRow('accessibility', t('plugins.cua.permission.accessibility'), status.accessibility))
       rows.push(permissionRow('screenRecording', t('plugins.cua.permission.screenRecording'), status.screenRecording))
@@ -759,26 +787,33 @@ export class PluginSettingsOverlay implements Component {
         value: t('plugins.cua.unknown'),
       })
     }
-    rows.push({
-      kind: 'toggle',
-      id: 'allowSystemInput',
-      label: t('plugins.cua.allowSystemInput'),
-      value: t(cua.blockSystemInput ? 'plugins.value.off' : 'plugins.value.on'),
-      perform: () => this.toggleBoolean(cua.namespace, ['blockSystemInput'], !cua.blockSystemInput, cua.revision),
-    })
+    if (cua.systemInputSupported) {
+      const state = t(cua.blockSystemInput ? 'plugins.value.off' : 'plugins.value.on')
+      rows.push({
+        kind: 'toggle',
+        id: 'allowSystemInput',
+        label: t('plugins.cua.allowSystemInput'),
+        value: cua.systemInputWritable ? state : `${state} · ${t('plugins.cua.fixedByProvider')}`,
+        ...(cua.systemInputWritable && snap.writable
+          ? {
+              perform: () => this.toggleBoolean(cua.namespace, ['blockSystemInput'], cua.blockSystemInput, cua.revision),
+            }
+          : {}),
+      })
+    }
     rows.push({
       kind: 'toggle',
       id: 'showPreview',
       label: t('plugins.cua.showPreview'),
       value: t(cua.blockPreview ? 'plugins.value.off' : 'plugins.value.on'),
-      perform: () => this.toggleBoolean(cua.namespace, ['blockPreview'], !cua.blockPreview, cua.revision),
+      perform: () => this.toggleBoolean(cua.namespace, ['blockPreview'], cua.blockPreview, cua.revision),
     })
     rows.push({
       kind: 'toggle',
       id: 'showAnimations',
       label: t('plugins.cua.showAnimations'),
       value: t(cua.blockAnimations ? 'plugins.value.off' : 'plugins.value.on'),
-      perform: () => this.toggleBoolean(cua.namespace, ['blockAnimations'], !cua.blockAnimations, cua.revision),
+      perform: () => this.toggleBoolean(cua.namespace, ['blockAnimations'], cua.blockAnimations, cua.revision),
     })
     return rows
   }
@@ -848,6 +883,12 @@ export class PluginSettingsOverlay implements Component {
     const draft = this.modelDraft
     if (section === undefined || draft === undefined || !draft.dirty || this.busy) {
       if (draft !== undefined && !draft.dirty) return
+      return
+    }
+    if (!this.snapshot.writable) {
+      this.error = t('plugins.readOnly')
+      this.notice = undefined
+      this.repaint()
       return
     }
     if (draft.enabled && draft.allowedModels.length === 0) {
@@ -1059,7 +1100,8 @@ export class PluginSettingsOverlay implements Component {
       body.push(s.dim(truncateToWidth(t('plugins.readOnly'), inner, '…')))
     }
     return panel(width, this.titleOf(), body, footer, {
-      maxBodyRows: Math.max(2, rows - 4 - footer.length),
+      color: this.options.color,
+      maxBodyRows: Math.max(2, rows - 5 - footer.length),
     })
   }
 
@@ -1182,7 +1224,7 @@ export class PluginSettingsOverlay implements Component {
     }
   }
 
-  /** Handle one key event from the modal host. */
+  /** Handle one key event from the dock panel host. */
   handleInput(data: string): void {
     if (this.busy) return
     if (this.editing !== undefined) {

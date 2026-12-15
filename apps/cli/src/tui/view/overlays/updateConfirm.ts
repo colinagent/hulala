@@ -54,7 +54,7 @@ export class UpdateConfirmOverlay implements Component {
     body.push(t('update.preflight.windows'))
     if (facts.panes) body.push(s.dim(t('update.preflight.editor')))
     const footer = [s.accent(t('update.preflight.footer'))]
-    return panel(width, t('update.preflight.title'), body, footer)
+    return panel(width, t('update.preflight.title'), body, footer, { color: this.options.color })
   }
 
   handleInput(data: string): void {

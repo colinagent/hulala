@@ -172,7 +172,7 @@ test('a long CJK draft keeps the caret and its tail inside the panel', () => {
   const row = strip(lines).find(line => line.includes('Other: ')) ?? ''
   expect(row).toContain('…')
   expect(row).toContain('▌')
-  expect(row.endsWith('▌ │')).toBe(true)
+  expect(row.trimEnd().endsWith('▌')).toBe(true)
 })
 
 test('the draft is clamped to the panel width while the rows still move', () => {
@@ -207,7 +207,7 @@ test('an option long enough to wrap is read in full instead of ending in an elli
   // The continuation sits under the label, not under the marker.
   const lines = strip(view.render(72))
   const start = lines.findIndex(line => line.includes('只收窄到'))
-  expect(lines[start + 1]).toMatch(/^│ {3}\S/u)
+  expect(lines[start + 1]).toMatch(/^ {4}\S/u)
 })
 
 test('a card taller than the window scrolls with the keyboard instead of hiding it', () => {
@@ -256,6 +256,6 @@ test('a window that shrinks while the card waits shrinks the card with it', () =
   rows = 12
   const shrunk = view.render(72)
   expect(shrunk.length).toBeLessThanOrEqual(12)
-  expect(shrunk.at(-1)).toMatch(/└/u)
+  expect(shrunk.at(-1)).toBe('─'.repeat(72))
   expect(strip(shrunk).join('\n')).toContain('Esc cancels')
 })

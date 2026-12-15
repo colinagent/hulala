@@ -42,14 +42,17 @@ test('renders a Claude-style arrow in the first body line', () => {
   expect(lines[1]).toContain('❯ ')
 })
 
-test('typing "/" pops the slash menu above the input', async () => {
+test('typing "/" attaches the slash menu below the input box, as pi does', async () => {
   const { editor } = makeEditor()
   type(editor, '/')
   await settle()
   const lines = editor.render(80)
-  // The menu renders above the border (line 0), before the editor's top rule.
-  expect(lines[0]).toContain('/help')
-  expect(lines.some(line => line.includes('❯ /help'))).toBe(true)
+  // The editor box is first: top rule, input line, bottom rule; the menu is
+  // drawn under that bottom rule rather than popping above the box.
+  expect(lines[0]).toContain('─')
+  expect(lines[2]).toContain('─')
+  expect(lines[3]).toContain('/help')
+  expect(lines.slice(3).some(line => line.includes('❯ /help'))).toBe(true)
 })
 
 test('completionMenuOpen follows the slash menu', async () => {
@@ -67,7 +70,7 @@ test('hovering the menu leaves the selection alone, as pi does', async () => {
   type(editor, '/')
   await settle()
   editor.render(80) // render once so the menu height is recorded for hit-testing
-  editor.handleMouse(mouse({ type: 'move', y: 1 }))
+  editor.handleMouse(mouse({ type: 'move', y: 4 })) // first menu row (3) + one
   expect(editor.render(80).some(line => line.includes('❯ /help'))).toBe(true)
 })
 
@@ -76,7 +79,7 @@ test('a left press selects the row under the pointer', async () => {
   type(editor, '/')
   await settle()
   editor.render(80)
-  editor.handleMouse(mouse({ type: 'press', button: 'left', y: 1 }))
+  editor.handleMouse(mouse({ type: 'press', button: 'left', y: 4 })) // /sessions row
   expect(editor.render(80).some(line => line.includes('❯ /sessions'))).toBe(true)
 })
 
@@ -188,10 +191,10 @@ test('the wheel moves the menu one entry per notch', async () => {
   type(editor, '/')
   await settle()
   editor.render(80)
-  editor.handleMouse(mouse({ type: 'wheel', wheelDelta: 1, y: 2 }))
-  editor.handleMouse(mouse({ type: 'wheel', wheelDelta: 1, y: 2 }))
+  editor.handleMouse(mouse({ type: 'wheel', wheelDelta: 1, y: 5 })) // menu row 2
+  editor.handleMouse(mouse({ type: 'wheel', wheelDelta: 1, y: 5 }))
   expect(editor.render(80).some(line => line.includes('❯ /new'))).toBe(true)
-  editor.handleMouse(mouse({ type: 'wheel', wheelDelta: -1, y: 2 }))
+  editor.handleMouse(mouse({ type: 'wheel', wheelDelta: -1, y: 5 }))
   expect(editor.render(80).some(line => line.includes('❯ /sessions'))).toBe(true)
 })
 
@@ -200,7 +203,7 @@ test('a click on a menu row accepts it', async () => {
   type(editor, '/')
   await settle()
   editor.render(80)
-  editor.handleMouse(mouse({ type: 'click', button: 'left', y: 1 }))
+  editor.handleMouse(mouse({ type: 'click', button: 'left', y: 4 })) // /sessions row
   expect(editor.getText()).toBe('/sessions ')
   expect(editor.completionMenuOpen).toBe(false)
 })
@@ -211,7 +214,7 @@ test('a click maps the scrolled window back to the list', async () => {
   await settle()
   for (let index = 0; index < 6; index += 1) editor.handleInput('\u001b[B')
   editor.render(80) // window starts at /model with /login selected
-  editor.handleMouse(mouse({ type: 'click', button: 'left', y: 0 }))
+  editor.handleMouse(mouse({ type: 'click', button: 'left', y: 3 }))
   expect(editor.getText()).toBe('/model ')
 })
 
@@ -228,7 +231,7 @@ test('a slash row ends with the command’s shortcut', async () => {
   const { editor } = makeEditor()
   type(editor, '/editor')
   await settle()
-  const row = editor.render(80).find(line => line.includes('/editor')) ?? ''
+  const row = editor.render(80).slice(3).find(line => line.includes('/editor')) ?? ''
   // The shortcut column is what a reader came for; the description gives way.
   expect(row).toContain('Ctrl-G')
   expect(visibleWidth(row)).toBeLessThanOrEqual(80)

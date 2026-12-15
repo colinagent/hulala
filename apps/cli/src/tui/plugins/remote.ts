@@ -92,10 +92,9 @@ export function apply(ctx: Context, config: RemotePluginConfig): void {
 
   /** One yes/no question; the safe answer is the default and also the escape. */
   const confirm = async (question: { title: string; body: readonly string[] }): Promise<boolean> => {
-    const choice = await overlays.modal<'continue' | 'cancel'>(
+    const choice = await overlays.dialog<'continue' | 'cancel'>(
       done => new ChoiceOverlay({ color: config.color, title: question.title, body: question.body, onChoose: done }),
-      { anchor: 'center', width: 72 },
-      { value: 'cancel' },
+      { cancel: { value: 'cancel' } },
     )
     return choice === 'continue'
   }
@@ -187,7 +186,7 @@ export function apply(ctx: Context, config: RemotePluginConfig): void {
 
   const choose = async (): Promise<void> => {
     const hosts = config.hosts ?? listRemoteHosts(homedir())
-    const picked = await overlays.modal<string | undefined>(
+    const picked = await overlays.dialog<string | undefined>(
       done => new HostSelector({
         hosts,
         current,
@@ -200,7 +199,6 @@ export function apply(ctx: Context, config: RemotePluginConfig): void {
         onResolve: done,
         onCancel: () => done(undefined),
       }),
-      { anchor: 'center', width: 72 },
     ) as string | undefined
     if (picked === undefined) return
     await switchTo(picked === '' ? undefined : picked)

@@ -2367,8 +2367,8 @@ test('a pending card is answered in the composer’s dock, not over the middle o
   expect(opened).not.toContain('modal open')
   // The dock holds the keyboard, so the card is the lit surface rather than one
   // more faint thing behind a dialog.
-  expect(tty.painted()).toContain('┌ Question ')
-  expect(tty.painted()).not.toContain('\u001b[2m┌ Question ')
+  expect(tty.painted()).toContain('Question')
+  expect(tty.painted()).toMatch(/\u001b\[36m\u001b\[1mQuestion/)
   tty.input.write('\r')
   await expect(pending).resolves.toEqual({ answers: [{ id: 'q1', selected: ['Postgres'] }] })
   await waitFor(() => plain(tty.painted()).includes('history answer'), 'the conversation back')

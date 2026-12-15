@@ -85,7 +85,7 @@ describe('language picker', () => {
     const { view } = overlay()
     expect(view.render(64).join('\n')).toContain('之后可以用 /language 修改')
     expect(slashCommands().find(command => command.name === 'help')?.description).toBe('显示命令')
-    const help = new HelpOverlay({ color: false, onClose: () => undefined }).render(74).join('\n')
+    const help = new HelpOverlay({ color: false, rows: () => 60, onClose: () => undefined }).render(74).join('\n')
     expect(help).toContain('帮助')
     expect(help).toContain('修改界面语言')
     expect(help).toContain('任意键关闭')

@@ -6,8 +6,8 @@
  * away — `/chat`, or a terminal too narrow for three columns — this row is the
  * only place the directory is visible.
  *
- * The line also yields to the composer's completion menu: while a slash command
- * or path completion is showing, the menu is the only thing above the input.
+ * The line also yields to the composer's completion menu so the dock does not
+ * grow by two blocks while a slash command or path completion is showing.
  *
  * @module hulala-cli/tui/view/cwdBar
  */
@@ -17,7 +17,7 @@ import { padEnd, shortenPath } from './pathText.js'
 
 export interface CwdBarState {
   cwd: string
-  /** The composer's completion menu is open and owns the row above the input. */
+  /** The composer's completion menu is open and takes this row's space. */
   hidden: boolean
 }
 

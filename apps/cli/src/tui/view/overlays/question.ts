@@ -457,7 +457,10 @@ export class QuestionOverlay implements Component {
     const lines = budget === undefined
       ? body.map(row => row.line)
       : windowOf(head, list, this.cursor, budget)
-    return panel(panelWidth, title, lines, footer, budget === undefined ? {} : { maxBodyRows: budget })
+    return panel(panelWidth, title, lines, footer, {
+      color: this.options.color,
+      ...(budget === undefined ? {} : { maxBodyRows: budget }),
+    })
   }
 
   /** Checked labels for a multi-select question, otherwise none. */

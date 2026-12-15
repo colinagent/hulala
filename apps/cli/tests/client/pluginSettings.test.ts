@@ -29,6 +29,7 @@ function snapshot(): TerminalPluginSettings {
       namespace: 'web',
       revision: 1,
       fetchProvider: 'http',
+      fetchBase: 'http',
       searchOptions: [{ id: 'deepseek-search-api' }, { id: 'deepseek-official' }],
       fetchOptions: [{ id: 'http' }, { id: 'deepseek-fetch-api' }],
       api: {
@@ -37,6 +38,10 @@ function snapshot(): TerminalPluginSettings {
         count: 10,
         searchBilling: 'auto',
         fetchBilling: 'auto',
+        searchBillingBase: 'auto',
+        fetchBillingBase: 'auto',
+        searchBillingLocked: false,
+        fetchBillingLocked: false,
       },
       legacy: { namespace: 'web-search-deepseek', revision: 4, maxUses: 5 },
     },
@@ -49,6 +54,8 @@ function snapshot(): TerminalPluginSettings {
       blockSystemInput: true,
       blockPreview: false,
       blockAnimations: false,
+      systemInputSupported: true,
+      systemInputWritable: true,
     },
   }
 }
@@ -151,6 +158,165 @@ test('Computer use toggles through the Host settings and shows macOS permission 
   h.overlay.handleInput('o')
   await tick()
   expect(h.permissions).toEqual(['accessibility', 'open:accessibility'])
+})
+
+test('Computer use preference toggles write the inverted block flag', async () => {
+  const base = snapshot()
+  const initial: TerminalPluginSettings = {
+    ...base,
+    cua: {
+      ...base.cua!,
+      enabled: true,
+      status: { platform: 'darwin', accessibility: false, screenRecording: false, applicationName: 'DSH Computer Use.app' },
+    },
+  }
+  let current = initial
+  const h = harness({
+    initial: current,
+    load: async () => current,
+    mutate: async (namespace, ops, revision) => {
+      h.mutations.push({ namespace, ops, revision })
+      const operation = ops[0]
+      if (namespace !== 'ui-cua' || operation?.op !== 'set') return
+      const field = operation.path[0] as 'blockSystemInput' | 'blockPreview' | 'blockAnimations'
+      current = {
+        ...current,
+        cua: { ...current.cua!, revision: current.cua!.revision + 1, [field]: operation.value },
+      }
+    },
+  })
+  for (let i = 0; i < 4; i += 1) h.overlay.handleInput('\u001b[B')
+  h.overlay.handleInput('\r')
+  // Enable, Accessibility, Screen Recording, Helper, then Allow requests.
+  for (let i = 0; i < 4; i += 1) h.overlay.handleInput('\u001b[B')
+  expect(render(h).join('\n')).toContain('Off')
+  h.overlay.handleInput('\r')
+  await tick()
+  expect(h.mutations[0]).toEqual({
+    namespace: 'ui-cua',
+    ops: [{ op: 'set', path: ['blockSystemInput'], value: false }],
+    revision: 0,
+  })
+  expect(render(h).join('\n')).toContain('On')
+  // Show live previews starts on (blockPreview false), so it flips to true.
+  h.overlay.handleInput('\u001b[B')
+  h.overlay.handleInput('\r')
+  await tick()
+  expect(h.mutations[1]).toEqual({
+    namespace: 'ui-cua',
+    ops: [{ op: 'set', path: ['blockPreview'], value: true }],
+    revision: 1,
+  })
+  // Show operation animations starts on (blockAnimations false), so it flips to true.
+  h.overlay.handleInput('\u001b[B')
+  h.overlay.handleInput('\r')
+  await tick()
+  expect(h.mutations[2]).toEqual({
+    namespace: 'ui-cua',
+    ops: [{ op: 'set', path: ['blockAnimations'], value: true }],
+    revision: 2,
+  })
+})
+
+test('an allowed permission opens System Settings while a missing one requests permission', async () => {
+  const base = snapshot()
+  const initial: TerminalPluginSettings = {
+    ...base,
+    cua: {
+      ...base.cua!,
+      enabled: true,
+      status: { platform: 'darwin', accessibility: true, screenRecording: false, applicationName: 'DSH Computer Use.app' },
+    },
+  }
+  const h = harness({ initial })
+  for (let i = 0; i < 4; i += 1) h.overlay.handleInput('\u001b[B')
+  h.overlay.handleInput('\r')
+  h.overlay.handleInput('\u001b[B')
+  h.overlay.handleInput('\r')
+  await tick()
+  expect(h.permissions).toEqual(['open:accessibility'])
+  h.overlay.handleInput('\u001b[B')
+  h.overlay.handleInput('\r')
+  await tick()
+  expect(h.permissions).toEqual(['open:accessibility', 'screenRecording'])
+})
+
+test('Allow requests stays read-only when the native provider pins the policy', async () => {
+  const base = snapshot()
+  const initial: TerminalPluginSettings = {
+    ...base,
+    cua: {
+      ...base.cua!,
+      enabled: true,
+      blockSystemInput: true,
+      systemInputWritable: false,
+      status: { platform: 'darwin', accessibility: false, screenRecording: false, applicationName: 'DSH Computer Use.app' },
+    },
+  }
+  const h = harness({ initial })
+  for (let i = 0; i < 4; i += 1) h.overlay.handleInput('\u001b[B')
+  h.overlay.handleInput('\r')
+  for (let i = 0; i < 4; i += 1) h.overlay.handleInput('\u001b[B')
+  const text = render(h).join('\n')
+  expect(text).toContain('Off · fixed by provider config')
+  h.overlay.handleInput('\r')
+  await tick()
+  expect(h.mutations).toEqual([])
+})
+
+test('web provider menus keep Automatic and clear an override equal to the composed provider', async () => {
+  const base = snapshot()
+  let current: TerminalPluginSettings = {
+    ...base,
+    web: { ...base.web!, fetchProvider: 'deepseek-fetch-api' },
+  }
+  const h = harness({
+    initial: current,
+    load: async () => current,
+    mutate: async (namespace, ops, revision) => {
+      h.mutations.push({ namespace, ops, revision })
+      const operation = ops[0]
+      if (namespace !== 'web' || operation === undefined) return
+      const field = operation.path[0] as 'searchProvider' | 'fetchProvider'
+      const web = { ...current.web!, revision: current.web!.revision + 1 }
+      if (operation.op === 'unset') delete web[field]
+      else web[field] = String(operation.value)
+      current = { ...current, web }
+    },
+  })
+  h.overlay.handleInput('\u001b[B')
+  h.overlay.handleInput('\r')
+  // Search starts Automatic; pick DeepSeek Search API and then return to Automatic.
+  h.overlay.handleInput('\r')
+  h.overlay.handleInput('\u001b[B')
+  h.overlay.handleInput('\r')
+  await tick()
+  expect(h.mutations[0]).toEqual({
+    namespace: 'web',
+    ops: [{ op: 'set', path: ['searchProvider'], value: 'deepseek-search-api' }],
+    revision: 1,
+  })
+  h.overlay.handleInput('\r')
+  expect(render(h).join('\n')).toContain('Automatic')
+  h.overlay.handleInput('\u001b[A')
+  h.overlay.handleInput('\r')
+  await tick()
+  expect(h.mutations[1]).toEqual({
+    namespace: 'web',
+    ops: [{ op: 'unset', path: ['searchProvider'] }],
+    revision: 2,
+  })
+  // Fetch is composed as http; picking that same provider clears the override.
+  h.overlay.handleInput('\u001b[B')
+  h.overlay.handleInput('\r')
+  h.overlay.handleInput('\u001b[A')
+  h.overlay.handleInput('\r')
+  await tick()
+  expect(h.mutations[2]).toEqual({
+    namespace: 'web',
+    ops: [{ op: 'unset', path: ['fetchProvider'] }],
+    revision: 3,
+  })
 })
 
 test('Subagent model selection stages enablement, routes and default before one save', async () => {

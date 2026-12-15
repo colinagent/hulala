@@ -1,10 +1,11 @@
 /**
- * PromptEditor: pi-tui `Editor` with a Claude-style input arrow and an
- * upward-popping completion menu.
+ * PromptEditor: pi-tui `Editor` with a Claude-style input arrow and a
+ * completion menu attached below the input box, like pi's editor.
  *
  * The base `Editor` renders its autocomplete below the bottom border; this
- * subclass owns a small completion menu instead and renders it ABOVE the top
- * border, with the selected entry highlighted in the accent color.
+ * subclass owns a small completion menu in the same place, beneath the closing
+ * rule, so the menu belongs to the composer rather than popping out above it
+ * over the conversation. The selected entry is highlighted in the accent color.
  *
  * The menu follows pi's search-list rules instead of inventing its own: a
  * five-row window that slides with the selection, a `(n/total)` counter while
@@ -53,8 +54,8 @@ interface MenuEntry {
 /**
  * Rows the completion menu shows before it starts scrolling.
  *
- * pi's `autocompleteMaxVisible` default: the menu is a hint above the composer,
- * not a browser, so five rows is enough to recognise the command and the
+ * pi's `autocompleteMaxVisible` default: the menu is a hint under the composer
+ * box, not a browser, so five rows is enough to recognise the command and the
  * counter carries the position in the whole list.
  */
 const MENU_ROWS = 5
@@ -159,6 +160,8 @@ export class PromptEditor extends Editor {
   private menuStart = 0
   private menuToken = ''
   private requestId = 0
+  /** Rows the editor box drew last frame, before the menu below it. */
+  private renderedBaseHeight = 0
   /** Rows the menu drew last frame, counter row included, for hit-testing. */
   private renderedMenuHeight = 0
   /** First entry of the window the menu drew last frame. */
@@ -262,6 +265,7 @@ export class PromptEditor extends Editor {
     const menu = this.renderMenu(width)
     this.renderedMenuHeight = menu.length
     const base = super.render(width)
+    this.renderedBaseHeight = base.length
     // Without focus the filled cursor fades into a ghost (or a hollow glyph
     // when colour is off): the column still shows where its cursor is while the
     // keyboard is in the other one, without reading as the active caret.
@@ -289,14 +293,23 @@ export class PromptEditor extends Editor {
       base[0] = insetRule(base[0] ?? '', inset)
       base[base.length - 1] = insetRule(base[base.length - 1] ?? '', inset)
     }
-    return [...menu, ...base]
+    // Pi draws the autocomplete beneath the editor's bottom rule, inside the
+    // editor's own dock slot rather than above the box over the transcript.
+    return [...base, ...menu]
   }
 
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
-    // The completion menu renders above the editor body: route pointer events
-    // over it to the entry under the pointer, and shift the editor body down by
-    // the menu height before delegating.
-    if (this.menu !== null && this.renderedMenuHeight > 0 && event.y < this.renderedMenuHeight) {
+    // The completion menu renders beneath the editor box: route pointer events
+    // over it to the entry under the pointer. The editor box itself keeps its
+    // no-caret-click rule below.
+    const menuTop = this.renderedBaseHeight
+    if (
+      this.menu !== null
+      && this.renderedMenuHeight > 0
+      && event.y >= menuTop
+      && event.y < menuTop + this.renderedMenuHeight
+    ) {
+      const row = event.y - menuTop
       // A notch moves one entry, like pi's select list. The counter row belongs
       // to the menu too, so the wheel never falls through to the transcript.
       if (event.type === 'wheel') {
@@ -307,9 +320,9 @@ export class PromptEditor extends Editor {
       // only in the list after the start offset is added back. Hovering does not
       // select: with a window centred on the selection, a hover that moved the
       // window would drag a different entry under the pointer every event.
-      const index = this.renderedMenuStart + event.y
+      const index = this.renderedMenuStart + row
       const left = event.button === 'left' && (event.type === 'press' || event.type === 'click')
-      if (event.y < this.renderedMenuRows && index < this.menu.length && left) {
+      if (row < this.renderedMenuRows && index < this.menu.length && left) {
         const changed = index !== this.menuIndex
         if (changed) {
           this.menuIndex = index
@@ -323,7 +336,7 @@ export class PromptEditor extends Editor {
     }
     // The composer is not a text editor with a pointer: a press would move the
     // caret to wherever a trackpad tap happened to land, and a stray tap while
-    // typing is indistinguishable from a click. Clicks below the menu take the
+    // typing is indistinguishable from a click. Clicks inside the box take the
     // keyboard and nothing else; the wheel falls through to the transcript.
     if (event.type === 'wheel' || event.type === 'move') return undefined
     return { handled: true, focus: true }

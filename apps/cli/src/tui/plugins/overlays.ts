@@ -9,14 +9,17 @@
  *
  * Three ways a surface takes the keyboard away from the composer:
  *
+ * - `dialog()` — a client dialog (settings, help, palette, language, a remote
+ *   or update confirmation). Like pi's editor-slot dialogs it takes the
+ *   composer's place in the dock when the window has one on screen; `modal()`
+ *   is only the fallback for a frame with no composer (e.g. `/chat`).
  * - `present()` — a pending card (an approval or a question). It stands in the
  *   composer's dock when the window has one on screen, and floats above the
  *   frame (`modal()`) when it does not.
- * - `modal()` — a pi-tui overlay above the frame, used for the editor's own
- *   dialogs and for a card on a frame with no dock.
  * - `hold()` — a panel that occupies the composer's own slot: a selector the
- *   user ran (`/model`, `/login`), or a pending card `present()` stood in it.
- *   It only reserves the count; drawing it is the composer plugin's business.
+ *   user ran (`/model`, `/login`), a dialog, or a pending card `present()` stood
+ *   in it. It only reserves the count; drawing it is the composer plugin's
+ *   business.
  *
  * @module hulala-cli/tui/plugins/overlays
  */
@@ -28,7 +31,7 @@ import type { Component, OverlayHandle, OverlayOptions } from '@earendil-works/p
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    /** Modal overlays, the composer-slot panels, and their keyboard hold. */
+    /** The composer-slot panels, their no-dock fallback, and their keyboard hold. */
     hulalaOverlays: TuiOverlays
   }
 }
@@ -69,6 +72,10 @@ export interface TuiOverlays {
   hold(): () => void
   /**
    * Show a component above the frame and resolve when it settles.
+   *
+   * Only used when the frame has no composer dock to stand in; client dialogs
+   * call {@link dialog} so they render in the dock like pi's editor-slot
+   * panels.
    * @param build - receives the resolver the component calls when it is done.
    * @param options - pi-tui overlay placement.
    * @param cancel - the value an editor-owned dialog resolves to when its
@@ -78,6 +85,19 @@ export interface TuiOverlays {
     build: (done: (value: T) => void) => Component,
     options?: OverlayOptions,
     cancel?: { value: T },
+  ): Promise<T>
+  /**
+   * Show a client dialog in the composer's dock, replacing the input like pi's
+   * editor-slot dialogs. Falls back to a bottom overlay only when no composer is
+   * on screen.
+   * @param build - receives the resolver the component calls when it is done.
+   * @param options - `cancel` settles an editor-owned dialog when its column
+   *   disappears, matching {@link modal}.
+   * @returns the dialog's result.
+   */
+  dialog<T>(
+    build: (done: (value: T) => void) => Component,
+    options?: { cancel?: { value: T } },
   ): Promise<T>
   /** Settle every dialog an editor column owned (its process exited). */
   cancelEditorModals(): void
@@ -166,6 +186,18 @@ export function apply(ctx: Context, config: OverlaysPluginConfig): void {
     })
   }
 
+  /** The dock restoration that matches where the keyboard was before opening. */
+  const restoreFocus = (): { restore?: () => void } => {
+    const focus = ctx.get('hulalaFocus')
+    const was = focus?.panel ?? 'composer'
+    const kind = ctx.get('hulalaPanes')?.visible
+    return was === 'rail'
+      ? { restore: () => { focus?.rail() } }
+      : was === 'pane' && kind !== undefined
+        ? { restore: () => { focus?.pane(kind) } }
+        : {}
+  }
+
   /**
    * Draw a pending card where the user is already looking.
    *
@@ -176,9 +208,9 @@ export function apply(ctx: Context, config: OverlaysPluginConfig): void {
    * under a dialog in the middle of the frame.
    *
    * A frame with no composer on screen has no dock to stand in — `/chat` and
-   * Neovim-only mode put the conversation away — so the
-   * card floats above that frame instead. A blocking question with no visible
-   * card would hang the turn with nothing to press.
+   * Neovim-only mode put the conversation away — so the card floats above that
+   * frame instead. A blocking question with no visible card would hang the turn
+   * with nothing to press.
    *
    * The same applies to a dock a selector is already using: taking the slot from
    * `/model`, `/login` or `/permission` would drop the picker for good, and its
@@ -203,14 +235,44 @@ export function apply(ctx: Context, config: OverlaysPluginConfig): void {
     // faint card is a card that reads as already dismissed.
     const focus = ctx.get('hulalaFocus')
     const was = focus?.panel ?? 'composer'
-    const kind = ctx.get('hulalaPanes')?.visible
+    const restore = restoreFocus()
     if (was !== 'composer') focus?.composer()
     config.debug('dock open')
-    return composer.panel(build, was === 'rail'
-      ? { restore: () => { focus?.rail() } }
-      : was === 'pane' && kind !== undefined
-        ? { restore: () => { focus?.pane(kind) } }
-        : {})
+    return composer.panel(build, restore)
+  }
+
+  const dialog = <T>(
+    build: (done: (value: T) => void) => Component,
+    options: { cancel?: { value: T } } = {},
+  ): Promise<T> => {
+    const composer = ctx.get('hulalaComposer')
+    if (
+      composer === undefined
+      || composer.slot.replaced
+      || ctx.get('hulalaLayout')?.conversationShown !== true
+    ) {
+      return modal(build, { anchor: 'bottom-center', width: 72 }, options.cancel)
+    }
+    const focus = ctx.get('hulalaFocus')
+    const restore = restoreFocus()
+    if ((focus?.panel ?? 'composer') !== 'composer') focus?.composer()
+    config.debug('dock open')
+    let cancelWith: (() => void) | undefined
+    const result = composer.panel<T>(done => {
+      const finish = (value: T): void => {
+        if (cancelWith !== undefined) editorModals.delete(cancelWith)
+        done(value)
+      }
+      if (options.cancel !== undefined) {
+        cancelWith = () => { finish(options.cancel!.value) }
+        editorModals.add(cancelWith)
+      }
+      return build(finish)
+    }, restore)
+    void result.finally(() => {
+      if (cancelWith !== undefined) editorModals.delete(cancelWith)
+    })
+    return result
   }
 
   const showApproval = (request: TerminalApproval): Promise<ApprovalDecision> => {
@@ -278,6 +340,7 @@ export function apply(ctx: Context, config: OverlaysPluginConfig): void {
     get open() { return open },
     hold,
     modal,
+    dialog,
     cancelEditorModals: () => { for (const cancel of [...editorModals]) cancel() },
     showApproval,
     showQuestion,

@@ -135,7 +135,7 @@ only put the conversation *away* — and it is the only way to do that, because
 
 ## Completing commands
 
-A `/` at the start of the composer opens the command menu above the input box.
+A `/` at the start of the composer opens the command menu below the input box, inside the composer block, as in pi.
 The menu shows up to five rows at a time and slides with the selection, so every
 match stays reachable; while more matches remain it ends with a `(n/total)`
 counter.
@@ -269,8 +269,8 @@ row only folds on a completed click that moved nowhere.
 A column running a program is that program's terminal: the same click is also a
 pointer report to it when it asked for one, which is what lets Neovim's tree and
 text respond to the pointer. The wheel never moves the keyboard — it belongs to
-whatever is under it. A modal dialog, or a selector that has taken the
-composer's place, keeps the keyboard until it closes.
+whatever is under it. A dialog panel, selector or pending card that has taken the
+composer's place, or a no-dock overlay fallback, keeps the keyboard until it closes.
 
 Where the copy lands depends on where you sit. On your own machine the client
 writes the system clipboard (`pbcopy` on macOS, `wl-copy` or `xclip`/`xsel` on
@@ -303,11 +303,13 @@ selection goes to the clipboard you paste from.
 command, one row each, with what the command does and its shortcut on the right.
 Enter runs the highlighted command without going back to the composer, and a
 command that cannot run without an argument (`/rename`) instead brings the
-composer forward pre-filled. The palette is a modal, not part of the composer, so
-it opens from the rail, from Neovim, from the terminal column and from a frame
-whose conversation is put away — which is the point: it is how a forgotten
-shortcut (or a terminal that cannot deliver one) still gets the work done. The
-composer's `/` menu prints the same rows with the same shortcuts.
+composer forward pre-filled. The palette takes the composer's place in the dock between full-width rules,
+so it never floats in the middle of the frame; a frame whose conversation is put
+away has no dock, so there it falls back to a bottom overlay and still opens from
+the rail, Neovim or the terminal column — which is the point: it is how a
+forgotten shortcut (or a terminal that cannot deliver one) still gets the work
+done. The composer's `/` menu prints the same rows with the same shortcuts and
+opens directly below the input box, as in pi.
 
 ### Adding a command
 

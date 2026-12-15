@@ -40,7 +40,7 @@ export class ChoiceOverlay implements Component {
   render(width: number): string[] {
     const s = buildStyles(this.options.color)
     const footer = [s.accent(t('choice.footer'))]
-    return panel(width, this.options.title, [...this.options.body], footer)
+    return panel(width, this.options.title, [...this.options.body], footer, { color: this.options.color })
   }
 
   handleInput(data: string): void {

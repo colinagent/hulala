@@ -1,5 +1,5 @@
 /**
- * Session picker modal.
+ * Session picker panel, shown in the composer's dock like pi's selector.
  *
  * Two filters: sessions whose directory is the launch directory, and every
  * session the Host knows. Typing filters live over directory + identifier;
@@ -100,7 +100,7 @@ export class ResumeOverlay implements Component {
       })
     }
 
-    return panel(panelWidth, t('resume.title'), body, [s.dim(t('resume.footer'))])
+    return panel(panelWidth, t('resume.title'), body, [s.dim(t('resume.footer'))], { color: this.options.color })
   }
 
   handleInput(data: string): void {

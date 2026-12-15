@@ -770,10 +770,9 @@ export function apply(ctx: Context, config: PanesPluginConfig): void {
       // "gone" is the only signal there is.
       const grace = editor.session instanceof NvimUi ? (failedSave ? 1_500 : 1_500) : failedSave ? 1_500 : 1_200
       if (await gone(grace)) return true
-      const choice = await overlays.modal<ConfirmChoice>(
+      const choice = await overlays.dialog<ConfirmChoice>(
         done => new ConfirmOverlay({ color: config.color, failedSave, onChoose: done }),
-        { anchor: 'center', width: 56 },
-        { value: 'cancel' },
+        { cancel: { value: 'cancel' } },
       )
       if (choice === 'cancel') return false
       const session = runtimes.get('editor')?.session

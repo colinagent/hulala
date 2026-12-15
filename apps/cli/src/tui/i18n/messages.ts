@@ -256,6 +256,7 @@ export interface MessageTable {
   'plugins.web.searchBilling': string
   'plugins.web.fetchBilling': string
   'plugins.web.legacyMaxUses': string
+  'plugins.web.billingLocked': string
   'plugins.web.provider.searchApi': string
   'plugins.web.provider.legacySearch': string
   'plugins.web.provider.localFetch': string
@@ -283,6 +284,7 @@ export interface MessageTable {
   'plugins.cua.statusFailed': (params: { reason: string }) => string
   'plugins.cua.preferences': string
   'plugins.cua.allowSystemInput': string
+  'plugins.cua.fixedByProvider': string
   'plugins.cua.showPreview': string
   'plugins.cua.showAnimations': string
   'plugins.cua.windowsDesktop': string

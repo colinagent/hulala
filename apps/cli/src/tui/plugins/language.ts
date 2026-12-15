@@ -69,14 +69,14 @@ export function apply(ctx: Context, config: LanguagePluginConfig): void {
   setActiveLanguage(current)
 
   const pick = (options: { problem?: LanguageProblem; guess?: LanguageCode } = {}): Promise<LanguageCode | undefined> =>
-    overlays.modal<LanguageCode | undefined>(done => new LanguageOverlay({
+    overlays.dialog<LanguageCode | undefined>(done => new LanguageOverlay({
       color: config.color,
       current,
       ...(options.guess === undefined ? {} : { guess: options.guess }),
       ...(options.problem === undefined ? {} : { problem: options.problem }),
       onChoose: done,
       onCancel: () => done(undefined),
-    }), { anchor: 'center', width: 64 })
+    }))
 
   const set = (code: LanguageCode): string | undefined => {
     let failure: string | undefined

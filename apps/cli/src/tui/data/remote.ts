@@ -272,12 +272,19 @@ export interface TerminalPluginSettings {
   readonly web?: TerminalSettingsSection & {
     readonly searchProvider?: string
     readonly fetchProvider?: string
+    /** Deployment-composed provider, when one exists; absent means Automatic is selectable. */
+    readonly searchBase?: string
+    readonly fetchBase?: string
     readonly searchOptions: readonly TerminalWebProviderOption[]
     readonly fetchOptions: readonly TerminalWebProviderOption[]
     readonly api?: TerminalSettingsSection & {
       readonly count: number
       readonly searchBilling: TerminalWebBilling
       readonly fetchBilling: TerminalWebBilling
+      readonly searchBillingBase: TerminalWebBilling
+      readonly fetchBillingBase: TerminalWebBilling
+      readonly searchBillingLocked: boolean
+      readonly fetchBillingLocked: boolean
     }
     readonly legacy?: TerminalSettingsSection & {
       readonly maxUses: number
@@ -295,6 +302,10 @@ export interface TerminalPluginSettings {
     readonly blockSystemInput: boolean
     readonly blockPreview: boolean
     readonly blockAnimations: boolean
+    /** False when the native provider has no system-input route to authorize. */
+    readonly systemInputSupported: boolean
+    /** False when a native provider pins the policy instead of the `ui-cua` preference. */
+    readonly systemInputWritable: boolean
     readonly status?: TerminalCuaStatus
     readonly statusError?: string
   }
@@ -922,11 +933,14 @@ function settingRoutes(value: unknown): TerminalSubagentModelRoute[] {
   return routes
 }
 
-/** Narrow a settings namespace view's resolved value to a plain object. */
-function namespaceValue(described: { namespaces: readonly { ns: string; revision: number; value: unknown }[] }, name: string): { revision: number; value: Record<string, unknown> } | undefined {
+/** Narrow a settings namespace view's resolved value and deployment base to plain objects. */
+function namespaceValue(
+  described: { namespaces: readonly { ns: string; revision: number; value: unknown; base?: unknown }[] },
+  name: string,
+): { revision: number; value: Record<string, unknown>; base: Record<string, unknown> } | undefined {
   const view = described.namespaces.find(candidate => candidate.ns === name)
   if (view === undefined) return undefined
-  return { revision: view.revision, value: settingObject(view.value) }
+  return { revision: view.revision, value: settingObject(view.value), base: settingObject(view.base) }
 }
 
 /** Unwrap one Host Remote result or throw its stable failure. */
@@ -2169,8 +2183,21 @@ export async function createHostBackend(attachment: HostAttachment, context?: Co
         const providers = unwrap(await ctx.remote.web.listProviders())
         const narrow = (entries: readonly { id: string; title?: string }[]): TerminalWebProviderOption[] =>
           entries.map(entry => ({ id: entry.id, ...(entry.title === undefined ? {} : { title: entry.title }) }))
-        if (providers.search.length > 0) searchOptions = narrow(providers.search)
-        if (providers.fetch.length > 0) fetchOptions = narrow(providers.fetch)
+        // The official Web page lists the built-in providers first in this
+        // fixed order, then any plugin-provided provider in Host order.
+        const ordered = (entries: readonly { id: string; title?: string }[], first: readonly string[]) => {
+          const list = narrow(entries)
+          return [
+            ...first.flatMap(id => list.filter(entry => entry.id === id)),
+            ...list.filter(entry => !first.includes(entry.id)),
+          ]
+        }
+        if (providers.search.length > 0) {
+          searchOptions = ordered(providers.search, ['deepseek-search-api', 'deepseek-official'])
+        }
+        if (providers.fetch.length > 0) {
+          fetchOptions = ordered(providers.fetch, ['http', 'deepseek-fetch-api'])
+        }
       } catch {
         // Fall back to the official provider ids when the web seam is absent.
       }
@@ -2182,6 +2209,8 @@ export async function createHostBackend(attachment: HostAttachment, context?: Co
         : [...options, { id: selected }]
       const searchProvider = webSection === undefined ? undefined : settingString(webSection.value, 'searchProvider')
       const fetchProvider = webSection === undefined ? undefined : settingString(webSection.value, 'fetchProvider')
+      const searchBase = webSection === undefined ? undefined : settingString(webSection.base, 'searchProvider')
+      const fetchBase = webSection === undefined ? undefined : settingString(webSection.base, 'fetchProvider')
       const web = webSection === undefined
         ? undefined
         : {
@@ -2189,6 +2218,8 @@ export async function createHostBackend(attachment: HostAttachment, context?: Co
             revision: webSection.revision,
             ...(searchProvider === undefined ? {} : { searchProvider }),
             ...(fetchProvider === undefined ? {} : { fetchProvider }),
+            ...(searchBase === undefined ? {} : { searchBase }),
+            ...(fetchBase === undefined ? {} : { fetchBase }),
             searchOptions: ensureSelected(searchOptions, searchProvider),
             fetchOptions: ensureSelected(fetchOptions, fetchProvider),
             ...(apiSection === undefined
@@ -2200,6 +2231,12 @@ export async function createHostBackend(attachment: HostAttachment, context?: Co
                     count: settingNumber(apiSection.value, 'count', 10),
                     searchBilling: settingBilling(apiSection.value, 'searchBilling', 'auto'),
                     fetchBilling: settingBilling(apiSection.value, 'fetchBilling', 'auto'),
+                    searchBillingBase: settingBilling(apiSection.base, 'searchBilling', 'auto'),
+                    fetchBillingBase: settingBilling(apiSection.base, 'fetchBilling', 'auto'),
+                    searchBillingLocked: settingString(apiSection.value, 'searchBaseURL') !== undefined
+                      || settingString(apiSection.value, 'searchApiKeyEnv') !== undefined,
+                    fetchBillingLocked: settingString(apiSection.value, 'fetchBaseURL') !== undefined
+                      || settingString(apiSection.value, 'fetchApiKeyEnv') !== undefined,
                   },
                 }),
             ...(legacySection === undefined
@@ -2233,9 +2270,23 @@ export async function createHostBackend(attachment: HostAttachment, context?: Co
           }
       const cuaSection = namespaceValue(described, 'ui-cua')
       const cuaEnabled = cuaSection === undefined ? false : settingBoolean(cuaSection.value, 'enabled', false)
+      let blockSystemInput = cuaSection === undefined ? true : settingBoolean(cuaSection.value, 'blockSystemInput', true)
+      let systemInputSupported = true
+      let systemInputWritable = described.writable
       let status: TerminalCuaStatus | undefined
       let statusError: string | undefined
       if (cuaSection !== undefined && cuaEnabled) {
+        try {
+          const input = unwrap(await ctx.remote.cuaAccess.systemInputConfiguration())
+          if (input.blocked === null) {
+            systemInputSupported = false
+          } else {
+            blockSystemInput = input.blocked
+            systemInputWritable = input.writable
+          }
+        } catch {
+          // The provider did not expose the policy query; keep the profile value.
+        }
         try {
           const raw = unwrap(await ctx.remote.cuaAccess.systemStatus())
           if (raw.platform === 'darwin') {
@@ -2265,9 +2316,11 @@ export async function createHostBackend(attachment: HostAttachment, context?: Co
             namespace: 'ui-cua',
             revision: cuaSection.revision,
             enabled: cuaEnabled,
-            blockSystemInput: settingBoolean(cuaSection.value, 'blockSystemInput', true),
+            blockSystemInput,
             blockPreview: settingBoolean(cuaSection.value, 'blockPreview', false),
             blockAnimations: settingBoolean(cuaSection.value, 'blockAnimations', false),
+            systemInputSupported,
+            systemInputWritable,
             ...(status === undefined ? {} : { status }),
             ...(statusError === undefined ? {} : { statusError }),
           }
