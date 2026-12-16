@@ -22,7 +22,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { machineLabel, remoteIdentity, type MachineIdentity } from '../../machine.js'
 
 /** The name the title starts with, matching what the product calls itself. */
-export const APP_TITLE = 'Hulala'
+export const APP_TITLE = 'hulala'
 
 /** What the window title is composed from. */
 export interface WindowTitleOptions {
@@ -37,7 +37,7 @@ export interface WindowTitleOptions {
  *
  * `<machine>:<directory> - <app>:<Session title>` is the whole title, where the
  * machine and the Session title are each dropped when there is none: a local
- * window runs `pi - Hulala`, a remote one `root@dev:pi - Hulala`, and the Host's
+ * window runs `pi - hulala`, a remote one `root@dev:pi - hulala`, and the Host's
  * name for the Session hangs off the product name so a truncated tab keeps the
  * place it is working in. Every part is plain text: the terminal adapter
  * replaces control characters before the sequence is written.

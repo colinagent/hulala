@@ -478,7 +478,7 @@ test('the rendered installer produces an installation that hulala can update and
     const active = JSON.parse(await readFile(join(installation, 'active.json'), 'utf8'))
     expect(active.current.version).toBe(version)
     // The real command lives in Hulala's own bin directory; the PATH directory
-    // the user already has holds one symlink to it, so installing never edits a
+    // the user already has holds a symlink to it, so installing never edits a
     // shell profile.
     const real = join(home, 'bin/hulala')
     expect(statSync(real).isFile()).toBe(true)

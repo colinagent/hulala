@@ -17,6 +17,9 @@ test('installs immutable versions, validates before activation, rolls back safel
     const first = await installation.stage(source, valid)
     await installation.activate(first); await installation.installLauncher(command)
     expect(launcherRoot(await readFile(command, 'utf8'))).toBe(location)
+    const alias = join(root, 'commands/hll')
+    expect((await lstat(alias)).isSymbolicLink()).toBe(true)
+    expect(await realpath(alias)).toBe(await realpath(join(state, 'bin/hulala')))
     await expect(installation.stage(next, async () => { throw new Error('candidate startup failed') })).rejects.toThrow('startup failed')
     expect((await readInstallation(location)).current.id).toBe(first.id)
     expect((await readdir(join(location, 'versions'))).filter(name => name.startsWith('.staging-'))).toEqual([])
@@ -35,6 +38,8 @@ test('installs immutable versions, validates before activation, rolls back safel
     expect(result.preserved).toEqual([join(location, 'versions/notes.txt')])
     expect(await readFile(join(state, 'config/user.json'), 'utf8')).toBe('user data')
     expect(await readFile(join(location, 'versions/notes.txt'), 'utf8')).toBe('unrelated')
+    expect(await lstat(command).then(() => true, () => false)).toBe(false)
+    expect(await lstat(alias).then(() => true, () => false)).toBe(false)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
@@ -169,5 +174,37 @@ test('staging repairs a version installed without its runtime tree, and --force 
     await install.stage(source, async () => {}, true)
     await expect(readFile(join(installed, 'runtime/node_modules/installed-marker.txt'), 'utf8')).rejects.toThrow()
     expect((await readdir(join(location, 'versions'))).filter(name => name.includes('.replaced-'))).toEqual([])
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('the hll shortcut never replaces a foreign command and is removed only while owned', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hulala install shortcut '))
+  try {
+    const source = await fixture(root, '1.0.0'), location = join(root, 'install'), state = join(root, 'state')
+    const command = join(root, 'bin/hulala'), alias = join(root, 'bin/hll')
+    const install = new Installation(location, state)
+    const first = await install.stage(source, async () => {})
+    await install.activate(first)
+    await mkdir(dirname(command), { recursive: true })
+    await writeFile(alias, 'another tool')
+    await install.installLauncher(command)
+    // A foreign `hll` stays untouched, while `hulala` and its own link still work.
+    expect(await readFile(alias, 'utf8')).toBe('another tool')
+    expect((await lstat(command)).isSymbolicLink()).toBe(true)
+    await install.uninstall()
+    expect(await readFile(alias, 'utf8')).toBe('another tool')
+
+    // Once Hulala owns the shortcut, replacing it with a user file keeps that
+    // file on uninstall instead of deleting something Hulala did not write.
+    await mkdir(dirname(command), { recursive: true })
+    await rm(alias)
+    const second = await new Installation(location, state).stage(source, async () => {})
+    await install.activate(second)
+    await install.installLauncher(command)
+    expect((await lstat(alias)).isSymbolicLink()).toBe(true)
+    await rm(alias); await writeFile(alias, 'user replacement')
+    await install.uninstall()
+    expect(await readFile(alias, 'utf8')).toBe('user replacement')
+    expect(await lstat(command).then(() => true, () => false)).toBe(false)
   } finally { await rm(root, { recursive: true, force: true }) }
 })

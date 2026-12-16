@@ -71,10 +71,11 @@
   added to a user shell's `PATH`; client child processes — the editor column and
   the Host — get it *appended* after the inherited entries, so bundled binaries
   are a fallback and can never shadow the user's own commands. The installer's only
-  file outside `~/.hulala` is one symlink to `~/.hulala/bin/hulala` in a
-  directory the user already has on `PATH` (Python console-script convention),
-  used so installing never edits a shell profile; `--add-to-path` is the
-  explicit opt-in for a marked profile block when no such directory exists.
+  files outside `~/.hulala` are the `hulala` symlink to `~/.hulala/bin/hulala`
+  and its `hll` shorthand symlink in a directory the user already has on `PATH`
+  (Python console-script convention), used so installing never edits a shell
+  profile; `--add-to-path` is the explicit opt-in for a marked profile block
+  when no such directory exists.
   Deleting `~/.hulala` removes everything Hulala installed. Native helper source
   belongs in this repository
   (`apps/cli/native/`), never in the state root; `~/hulala-workspace` is the

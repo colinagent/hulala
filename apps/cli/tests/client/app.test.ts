@@ -637,11 +637,11 @@ test('TTY mode puts the Session directory on the window title', async () => {
     machine: { user: 'root', host: 'dev' },
     escapeTimeoutMs: 20,
   })
-  await waitFor(() => text.includes('\u001b]0;root@dev:workspace - Hulala\u0007'), 'window title')
+  await waitFor(() => text.includes('\u001b]0;root@dev:workspace - hulala\u0007'), 'window title')
   // The Host names the Session after its first turn; the name hangs off the
   // product name and cannot end the OSC sequence early.
   fake.handlers?.onEvent({ type: 'session/title', seq: 4, time: Date.now(), data: { title: 'Fix the composer\u0007' } })
-  await waitFor(() => text.includes('\u001b]0;root@dev:workspace - Hulala:Fix the composer \u0007'), 'named window title')
+  await waitFor(() => text.includes('\u001b]0;root@dev:workspace - hulala:Fix the composer \u0007'), 'named window title')
   input.write('/quit\r')
   await expect(run).resolves.toBe(0)
 })

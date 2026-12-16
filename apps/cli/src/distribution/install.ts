@@ -7,7 +7,7 @@ import type { PathRegistration } from './path.js'
 
 export interface InstalledVersion { id: string; version: string; manifestSha256: string; dataFormat: number }
 export interface ActiveInstallation { format: 1; current: InstalledVersion; previous?: InstalledVersion }
-export interface InstallationReceipt { format: 1; product: 'hulala-install'; command: string; launcherSha256: string; createdAt: string; pathRegistration?: PathRegistration }
+export interface InstallationReceipt { format: 1; product: 'hulala-install'; command: string; aliases?: string[]; launcherSha256: string; createdAt: string; pathRegistration?: PathRegistration }
 export type CandidateValidator = (directory: string, version: string) => Promise<void>
 const digest = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex')
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT'
@@ -36,7 +36,8 @@ export async function readInstallation(root: string): Promise<ActiveInstallation
 }
 export async function installationReceipt(root: string): Promise<InstallationReceipt> {
   const value = await readJson(join(root, 'installation.json'))
-  if (value.format !== 1 || value.product !== 'hulala-install' || typeof value.command !== 'string' || !isAbsolute(value.command) || !/^[a-f0-9]{64}$/.test(value.launcherSha256 || '')) throw new Error('Invalid Hulala installation receipt')
+  if (value.format !== 1 || value.product !== 'hulala-install' || typeof value.command !== 'string' || !isAbsolute(value.command) || !/^[a-f0-9]{64}$/.test(value.launcherSha256 || '')
+    || (value.aliases !== undefined && (!Array.isArray(value.aliases) || value.aliases.length > 8 || value.aliases.some((alias: unknown) => typeof alias !== 'string' || !isAbsolute(alias))))) throw new Error('Invalid Hulala installation receipt')
   return value
 }
 export function installedDirectory(root: string, version: InstalledVersion): string { return join(root, 'versions', validateVersion(version).id) }
@@ -84,6 +85,13 @@ export async function withInstallationLock<T>(root: string, action: () => Promis
  * comment markers are recognized.
  */
 const LAUNCHER_MARKERS = ['# hulala-launcher ', '// hulala-launcher '] as const
+/** Short command names published next to `hulala`, pointing at the same launcher. */
+export const COMMAND_ALIASES = ['hll'] as const
+/** The alias commands in the same PATH directory as the main command. */
+function aliasCommands(command: string): string[] {
+  const extension = basename(command).toLowerCase().endsWith('.exe') ? '.exe' : ''
+  return COMMAND_ALIASES.map(name => join(dirname(command), name + extension)).filter(alias => alias !== command)
+}
 export function launcherRoot(source: string): string | undefined {
   const lines = source.slice(0, 4096).split('\n')
   for (const marker of LAUNCHER_MARKERS) {
@@ -293,9 +301,9 @@ export class Installation {
   /**
    * Write the real command into Hulala's own `bin` directory and, when the
    * command belongs somewhere else on the user's PATH, publish it as a symlink
-   * to that file. The link is the only thing outside the state root, the state
-   * root keeps a real file, and an update rewrites that file in place so the
-   * link never needs to change.
+   * to that file together with the `hll` shorthand. The links are the only
+   * things outside the state root, the state root keeps a real file, and an
+   * update rewrites that file in place so the links never need to change.
    */
   /** The real command file inside Hulala's own bin directory, canonicalized. */
   private async commandFile(name: string): Promise<string> {
@@ -316,33 +324,62 @@ export class Installation {
     const program = join(this.root, 'launcher.mjs'), programTemporary = program + '.' + randomUUID() + '.tmp'
     try { await writeFile(programTemporary, launcherProgram(this.root), { mode: 0o600 }); await rename(programTemporary, program) }
     finally { await rm(programTemporary, { force: true }) }
+    const aliases = command === real ? [] : aliasCommands(command)
     const temporary = real + '.' + randomUUID() + '.tmp'
     try {
       await writeFile(temporary, script, { mode: 0o755 })
-      const receipt: InstallationReceipt = { format: 1, product: 'hulala-install', command, launcherSha256: digest(script), createdAt: before?.createdAt ?? new Date().toISOString(), ...(before?.pathRegistration ? { pathRegistration: before.pathRegistration } : {}) }
+      const receipt: InstallationReceipt = { format: 1, product: 'hulala-install', command, ...(aliases.length > 0 ? { aliases } : {}), launcherSha256: digest(script), createdAt: before?.createdAt ?? new Date().toISOString(), ...(before?.pathRegistration ? { pathRegistration: before.pathRegistration } : {}) }
       await atomic(join(this.root, 'installation.json'), receipt)
       await rename(temporary, real)
     } finally { await rm(temporary, { force: true }) }
     if (command === real) return
     // Anything at the PATH location that neither is Hulala's link nor names
     // this installation belongs to another program and is left alone.
-    const existing = await lstat(command).catch(error => { if (missing(error)) return undefined; throw error })
+    await this.publishLink(command, real, true)
+    for (const alias of aliases) await this.publishLink(alias, real, false)
+  }
+  /**
+   * Point one PATH entry at the installation's real launcher. The main command
+   * is required; a shorthand alias is best effort and never replaces a foreign
+   * command of the same name.
+   */
+  private async publishLink(path: string, real: string, required: boolean): Promise<void> {
+    const existing = await lstat(path).catch(error => { if (missing(error)) return undefined; throw error })
     if (existing !== undefined) {
-      if (existing.isDirectory()) throw new Error(`${command} is a directory; remove it or install with --bin <directory>`)
+      if (existing.isDirectory()) {
+        if (required) throw new Error(`${path} is a directory; remove it or install with --bin <directory>`)
+        process.stderr.write(`hulala: warning: ${path} is a directory; the ${basename(path)} shortcut was not installed\n`)
+        return
+      }
       // Canonical, not textual: a state root can be reached through a symlinked
       // directory (`/tmp` on macOS, a symlinked home, a dotfiles-managed path),
       // and the link would then spell a different path to the same file. A link
       // that does not resolve is compared as written, so a dangling one is still
       // somebody else's until it points at this installation.
       const linked = existing.isSymbolicLink()
-        ? await realpath(command).catch(async () => resolve(dirname(command), await readlink(command)))
+        ? await realpath(path).catch(async () => resolve(dirname(path), await readlink(path)))
         : undefined
       if (linked === real) return
-      const owned = linked === undefined && existing.isFile() && launcherRoot(await readFile(command, 'utf8').catch(() => '')) === this.root
-      if (!owned) throw new Error(`${command} belongs to another program. Remove it, or install with --bin <directory>, then run the installer again.`)
-      await rm(command)
+      const owned = linked === undefined && existing.isFile() && launcherRoot(await readFile(path, 'utf8').catch(() => '')) === this.root
+      if (!owned) {
+        if (required) throw new Error(`${path} belongs to another program. Remove it, or install with --bin <directory>, then run the installer again.`)
+        process.stderr.write(`hulala: warning: ${path} belongs to another program; the ${basename(path)} shortcut was not installed\n`)
+        return
+      }
+      await rm(path)
     }
-    await symlink(real, command)
+    await symlink(real, path)
+  }
+  /** Remove one link only when it still points at this installation's launcher. */
+  private async removeOwnedLink(path: string, real: string): Promise<void> {
+    const existing = await lstat(path).catch(() => undefined)
+    if (existing === undefined) return
+    if (existing.isSymbolicLink()) {
+      const linked = await realpath(path).catch(async () => resolve(dirname(path), await readlink(path)))
+      if (linked === real) await rm(path)
+      return
+    }
+    if (existing.isFile() && launcherRoot(await readFile(path, 'utf8').catch(() => '')) === this.root) await rm(path)
   }
   async rollback(validate: CandidateValidator): Promise<ActiveInstallation> {
     const active = await readInstallation(this.root)
@@ -406,6 +443,7 @@ export class Installation {
     }
     if ((await lstat(receipt.command)).isSymbolicLink()) await rm(receipt.command)
     const real = await this.commandFile(basename(receipt.command))
+    for (const alias of receipt.aliases ?? aliasCommands(receipt.command)) await this.removeOwnedLink(alias, real)
     await rm(real, { force: true })
     await rm(join(this.root, 'launcher.mjs'), { force: true })
     for (const file of ['active.json', 'installation.json']) await rm(join(this.root, file), { force: true })

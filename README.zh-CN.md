@@ -16,7 +16,7 @@ Hulala 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) �
 curl -fsSL https://hulala.ai/install.sh | sh
 ```
 
-装完在任意终端运行 `hulala`——shell 还没读到新命令时，安装器会替你启动它。
+装完在任意终端运行 `hulala`（或简写 `hll`）——shell 还没读到新命令时，安装器会替你启动它。
 支持 macOS（Apple 芯片与 Intel）和 Linux（x64 与 arm64），Windows 尚未实现。
 Neovim 和 ripgrep 随包自带，需要的 Node.js 也由安装器提供，先装什么都不用。
 代理、Node.js 兜底、`hulala update`、`hulala rollback`，以及 `$HULALA_HOME` 里
@@ -291,7 +291,7 @@ GPL-3.0 仓库：[hulala-bot](https://github.com/colinagent/hulala-bot)，
 ## 安装细节
 
 `install.sh` 先确认这台机器该用哪个版本，校验压缩包的 SHA-256，解压到
-`$HULALA_HOME` 并链好 `hulala` 命令。之后在任意终端：
+`$HULALA_HOME` 并链好 `hulala` 命令及其 `hll` 简写。之后在任意终端：
 
 ```sh
 hulala                  # 连上本机的 Host
@@ -314,7 +314,7 @@ Neovim 是包里自带的；Node.js 不是。`install.sh` 先用机器上已有�
 
 Hulala 写的一切都在 `$HULALA_HOME`（默认 `~/.hulala`）下：`config/`、`desktop/`、
 `server/`、`runtime/`、`logs/`、`cache/`、`transfers/`、`bin/`。安装器在这个目录之外
-只写一个链接：你 `PATH` 里已有目录中的 `hulala` 命令；不传 `--add-to-path` 就不改
+只写两个链接：你 `PATH` 里已有目录中的 `hulala` 命令及其 `hll` 简写；不传 `--add-to-path` 就不改
 任何 shell 配置文件。如果 Node 是安装器装的，它就在 `runtime/node/` 下，`hulala`
 命令直接从那里启动它，所以从未得知该目录的 shell 里也能用。
 

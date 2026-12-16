@@ -13,6 +13,14 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.4.10] - 2026-12-16
+
+### Changed
+
+- The terminal window title uses the lowercase product name `hulala` (for example `pi - hulala:<Session title>`).
+- The terminal command also has a `hll` shorthand: the standalone installer publishes it beside `hulala`, the npm package exposes both bins, and `hulala uninstall` removes only links it owns.
+- Updated the embedded DeepSeek Harness to 0.3.0-rc.3, including Cordis 4.2.1, with matching releases of the bundled directory-scoped MCP bridge (`@colinagent/dsh-mcp` 0.2.1) and chat bot (`@colinagent/hulala-bot` 0.3.27).
+
 ## [0.4.9] - 2026-12-16
 
 ### Fixed

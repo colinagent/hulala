@@ -17,8 +17,8 @@ DSH plugins unchanged.
 curl -fsSL https://hulala.ai/install.sh | sh
 ```
 
-Then run `hulala` in any terminal — the installer starts it for you when the
-shell has not picked up the new command yet. macOS (Apple silicon and Intel) and
+Then run `hulala` (or its `hll` shorthand) in any terminal — the installer
+starts it for you when the shell has not picked up the new command yet. macOS (Apple silicon and Intel) and
 Linux (x64 and arm64); Windows is not implemented. Neovim and ripgrep ship with
 the release, and so does the Node.js it needs, so there is nothing to install
 first. The [install details](#install-details) cover the Node.js fallback,
@@ -371,8 +371,8 @@ repository: [hulala-bot](https://github.com/colinagent/hulala-bot).
 ## Install details
 
 `install.sh` resolves the latest release for this machine, checks the archive's
-SHA-256, unpacks it under `$HULALA_HOME` and links the `hulala` command. Then, in
-any terminal:
+SHA-256, unpacks it under `$HULALA_HOME` and links the `hulala` command and its
+`hll` shorthand. Then, in any terminal:
 
 ```sh
 hulala                  # attach to the Host on this machine
@@ -399,8 +399,8 @@ Node.js mirrors when `nodejs.org` is unreachable, and honours `HTTPS_PROXY`,
 
 Everything Hulala writes lives under `$HULALA_HOME` (default `~/.hulala`):
 `config/`, `desktop/`, `server/`, `runtime/`, `logs/`, `cache/`, `transfers/`
-and `bin/`. The installer's only link outside that directory is the `hulala`
-command in a directory you already have on `PATH`; no shell profile is edited
+and `bin/`. The installer's only links outside that directory are the `hulala`
+command and its `hll` shorthand in a directory you already have on `PATH`; no shell profile is edited
 unless you pass `--add-to-path`. When the installer supplied Node, it lives in
 `runtime/node/` and the `hulala` command starts it from there, so the command
 also works in a shell that never learns about that directory.

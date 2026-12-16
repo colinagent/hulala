@@ -4,7 +4,7 @@
  *
  * This mirrors the DeepSeek Harness web client's row derivation
  * (`packages/client/ui-tool/src/client/tool/models/tool-call-model.ts` at
- * 0.3.0-rc.2) so the same Session record reads the same in the terminal and in
+ * 0.3.0-rc.3) so the same Session record reads the same in the terminal and in
  * the browser: the same variant classification, the same title, the same
  * argument key preference per variant, the same cwd-relative path, the same
  * lifecycle state and the same failure line. It is a reimplementation of those

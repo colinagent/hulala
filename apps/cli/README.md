@@ -14,6 +14,8 @@ hulala host start|stop|status       # manage the shared Host daemon
 hulala install|update|rollback|uninstall|doctor [options]
 ```
 
+`hll` is installed alongside `hulala` as a shorthand for the same command.
+
 `remote` and `ssh` are one command: the destination is an alias from your own
 `~/.ssh/config`. The Host there is started when it is stopped, installed or
 upgraded through the same website script `/remote` uses when it is missing or
@@ -706,10 +708,11 @@ configuration, credentials or Workspaces.
 
 `$HULALA_HOME/bin` holds Hulala's own executables — the command, the bundled
 `nvim`, the macOS helpers — and is never added to `PATH`, so the bundled editor
-cannot shadow the user's own. The command is published the way a Python console
-script is: a single symlink to `$HULALA_HOME/bin/hulala` in a directory the user
-already has on `PATH` (a `~/.local/bin`-style directory, or a Homebrew `bin`),
-so installing does not edit a shell profile. `--bin <directory>` chooses that
-directory explicitly and `--add-to-path` writes a marked block into the profile
-an interactive terminal reads, for the case where no such directory exists;
-`hulala uninstall` removes the link and that block again.
+cannot shadow the user's own. The command and its `hll` shorthand are published
+the way a Python console script is: two symlinks to `$HULALA_HOME/bin/hulala` in
+a directory the user already has on `PATH` (a `~/.local/bin`-style directory, or
+a Homebrew `bin`), so installing does not edit a shell profile. `--bin
+<directory>` chooses that directory explicitly and `--add-to-path` writes a
+marked block into the profile an interactive terminal reads, for the case where
+no such directory exists; `hulala uninstall` removes the links and that block
+again.

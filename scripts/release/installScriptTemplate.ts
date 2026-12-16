@@ -13,7 +13,7 @@
  * `<state root>/bin` as real files, and hands the extracted package to its own
  * `bin/hulala install`. That installer owns the versioned layout
  * (`versions/<id>`, `active.json`, `installation.json`) and the `<bin>/hulala`
- * launcher, so `hulala update` can replace exactly this installation later. The
+ * launcher (with its `hll` shorthand), so `hulala update` can replace exactly this installation later. The
  * install path never creates a symlink, and nothing the editor needs is read out
  * of the version directory once it has been published.
  *
