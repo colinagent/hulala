@@ -35,6 +35,12 @@ export const NVIM_INIT_LUA = `-- Your Neovim settings for Hulala's editor column
 -- survives an upgrade. Hulala's own settings (theme, autosave, the file tree,
 -- the pickers) live in \`hulala.lua\` in this directory; the client rewrites that
 -- file, so change behaviour here rather than there.
+--
+-- Pasting an image into Markdown saves it under \`assets/\` beside the note.
+-- Set these to change the folder or the strftime name template:
+--   vim.g.hulala_paste_image_dir = "assets"
+--   vim.g.hulala_paste_image_name = "%Y%m%d-%H%M%S"
+--   vim.g.hulala_paste_image_alt = ""
 local base = vim.env.HULALA_NVIM_CONFIG
 if base ~= nil and base ~= "" then pcall(dofile, base) end
 `
@@ -256,6 +262,21 @@ for level, hue in ipairs(HUE_ORDER) do
   heading_inks[level] = "HulalaHeading" .. level
   heading_bands[level] = "HulalaHeadingBand" .. level
 end
+
+-- Strong text cannot rely on weight alone: a terminal whose font has no bold
+-- face draws **text** exactly like body text once the markers are concealed.
+-- The highlight ink carries the emphasis on its own, with bold kept where the
+-- terminal can draw it. The same groups exist for Vim's markdown syntax and
+-- for treesitter's captures, including the inline language the parser uses.
+local strong_ink = theme_value("highlight", fg)
+local strong = { fg = strong_ink, bold = true }
+local strong_delimiter = { fg = blend(strong_ink, bg, 0.45) }
+vim.api.nvim_set_hl(0, "markdownBold", strong)
+vim.api.nvim_set_hl(0, "markdownBoldDelimiter", strong_delimiter)
+vim.api.nvim_set_hl(0, "markdownBoldItalic", { fg = strong_ink, bold = true, italic = true })
+vim.api.nvim_set_hl(0, "markdownBoldItalicDelimiter", strong_delimiter)
+vim.api.nvim_set_hl(0, "@markup.strong", strong)
+vim.api.nvim_set_hl(0, "@markup.strong.markdown_inline", strong)
 
 -- The file tree is one surface, and it carries two signals: the file the editor
 -- is showing, and the row under the keyboard. Both are ink, never a filled row:

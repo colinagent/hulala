@@ -72,7 +72,7 @@ export const zhCN: MessageTable = {
   'keymap.action.thinking': '循环思考等级',
   'keymap.action.dequeue': '把待发消息收回输入框',
   'keymap.action.expand': '展开或折叠所有细节行',
-  'keymap.action.pasteImage': '从剪贴板粘贴文件、图片或文本（插入路径）',
+  'keymap.action.pasteImage': '输入框粘贴剪贴板文本或文件路径；编辑器里把图片存到笔记旁并插入链接',
   'keymap.action.redraw': '重绘画面',
   'keymap.action.sessionPrevious': '按会话栏顺序切到上一个会话',
   'keymap.action.sessionNext': '按会话栏顺序切到下一个会话',

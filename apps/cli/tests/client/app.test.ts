@@ -12,6 +12,7 @@ import { buildStyles } from '../../src/tui/view/theme.js'
 import type { PtyModule } from '../../src/tui/editor/pty.js'
 import { decodeMsgpack, encodeMsgpack, type Msgpack } from '../../src/tui/editor/msgpack.js'
 import type { EditorChannel } from '../../src/tui/data/editorChannel.js'
+import type { ClipboardPaste } from '../../src/tui/clipboard.js'
 import type {
   HostConnection,
   HostEditor,
@@ -873,6 +874,35 @@ test('Ctrl-G returns to the editor column without closing it', async () => {
   await expect(tty.run).resolves.toBe(0)
 })
 
+test('Ctrl-V in the editor sends a clipboard image to the Host and leaves other keys to Neovim', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'hulala-editor-paste-'))
+  const fake = fakeBackend(home)
+  const editor = fakeEditor({ clean: true })
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  let clipboard: ClipboardPaste = {
+    kind: 'image',
+    image: { data: Buffer.from(png).toString('base64'), mediaType: 'image/png', bytes: png.length },
+  }
+  const tty = startPtyTty(home, fake, { editor, readClipboard: async () => clipboard })
+  await waitFor(() => tty.painted().includes('history answer'), 'transcript')
+  tty.input.write(CTRL_G) // Ctrl-G: the editor column takes the keyboard
+  await waitFor(() => editor.spawned(), 'editor column')
+
+  tty.input.write('\u0016') // Ctrl-V: a clipboard image goes to the Host's Neovim
+  await waitFor(() => editor.lua().length === 1, 'the image reached the Host')
+  expect(editor.lua()[0]?.args).toEqual([Buffer.from(png).toString('base64'), 'image/png'])
+  expect(editor.writes()).not.toContain('<C-v>')
+
+  // Text is not an image for the editor: the key keeps its Neovim meaning.
+  clipboard = { kind: 'text', text: 'plain' }
+  tty.input.write('\u0016')
+  await waitFor(() => editor.writes().includes('<C-v>'), 'Ctrl-V fell through to Neovim')
+  expect(editor.lua()).toHaveLength(1)
+
+  tty.input.write('\u0011') // Ctrl-Q quits; Neovim is clean
+  await expect(tty.run).resolves.toBe(0)
+})
+
 test('Ctrl-S stays Neovim’s own key, and Ctrl-D still takes the rail', async () => {
   const home = mkdtempSync(join(tmpdir(), 'hulala-ctrl-s-'))
   const fake = fakeBackend(home)
@@ -958,18 +988,28 @@ test('Shift-Cmd-Down/Up, Ctrl-Shift-Down/Up and Ctrl-./Ctrl-, walk the Session l
   await waitFor(() => fake.followed.includes('session-aaaa'), 'the next Session')
   tty.input.write(SESSION_PREVIOUS)
   await waitFor(() => fake.followed.at(-1) === 'session-1234', 'the previous one')
+  // The walk stops at the ends instead of wrapping: pressing previous on the
+  // topmost Session leaves it open.
   tty.input.write(SESSION_PREVIOUS)
-  await waitFor(() => fake.followed.at(-1) === 'session-bbbb', 'the walk wraps')
+  await new Promise(resolve => setTimeout(resolve, 80))
+  expect(fake.followed.at(-1)).toBe('session-1234')
+  tty.input.write(SESSION_NEXT)
+  await waitFor(() => fake.followed.at(-1) === 'session-aaaa', 'the next Session')
+  tty.input.write(SESSION_NEXT)
+  await waitFor(() => fake.followed.at(-1) === 'session-bbbb', 'the oldest Session')
+  tty.input.write(SESSION_NEXT)
+  await new Promise(resolve => setTimeout(resolve, 80))
+  expect(fake.followed.at(-1)).toBe('session-bbbb')
   // The Control spelling is the same action for a terminal that keeps
   // `Cmd`+arrows for itself; it must not need a second code path.
-  tty.input.write(SESSION_NEXT_LEGACY)
-  await waitFor(() => fake.followed.at(-1) === 'session-1234', 'the legacy spelling wraps too')
+  tty.input.write(SESSION_PREVIOUS_LEGACY)
+  await waitFor(() => fake.followed.at(-1) === 'session-aaaa', 'the legacy spelling steps back')
   // `Ctrl-,` / `Ctrl-.` are the fastest spelling where the Kitty report keeps
   // them distinct from the comma and the period.
   tty.input.write(SESSION_PREVIOUS_FAST)
-  await waitFor(() => fake.followed.at(-1) === 'session-bbbb', 'Ctrl-,: the previous Session')
+  await waitFor(() => fake.followed.at(-1) === 'session-1234', 'Ctrl-,: the previous Session')
   tty.input.write(SESSION_NEXT_FAST)
-  await waitFor(() => fake.followed.at(-1) === 'session-1234', 'Ctrl-.: the next Session')
+  await waitFor(() => fake.followed.at(-1) === 'session-aaaa', 'Ctrl-.: the next Session')
   tty.input.write('/quit\r')
   await expect(tty.run).resolves.toBe(0)
 })
@@ -2970,6 +3010,8 @@ test('TTY mode walks the prompt history with Ctrl-P and Ctrl-N', async () => {
 function fakeEditor(options: { clean: boolean; exitDelayMs?: number; anyCwd?: boolean }): {
   face: HostEditor
   writes(): string
+  /** Lua requests sent through `nvim_exec_lua`, in call order. */
+  lua(): { readonly code: string; readonly args: unknown }[]
   spawned(): boolean
   saves(): number
   /** Columns of the last grid the pane asked Neovim for. */
@@ -2980,6 +3022,7 @@ function fakeEditor(options: { clean: boolean; exitDelayMs?: number; anyCwd?: bo
   emitExit(code: number): void
 } {
   const writes: string[] = []
+  const lua: { readonly code: string; readonly args: unknown }[] = []
   let clean = options.clean
   let spawned = false
   let saves = 0
@@ -3017,6 +3060,10 @@ function fakeEditor(options: { clean: boolean; exitDelayMs?: number; anyCwd?: bo
         if (!Array.isArray(value)) continue
         const [, , method, params] = value as [number, number, string, unknown[]]
         if (method === 'nvim_ui_try_resize') { cols = Number(params?.[0]); continue }
+        if (method === 'nvim_exec_lua') {
+          lua.push({ code: String(params?.[0] ?? ''), args: params?.[1] })
+          continue
+        }
         if (method !== 'nvim_input' && method !== 'nvim_paste') continue
         const text = String(params?.[0] ?? '')
         writes.push(text)
@@ -3035,6 +3082,7 @@ function fakeEditor(options: { clean: boolean; exitDelayMs?: number; anyCwd?: bo
   return {
     face: { connect: () => channel },
     writes: () => writes.join(''),
+    lua: () => lua,
     spawned: () => spawned,
     saves: () => saves,
     width: () => cols,
@@ -3081,7 +3129,12 @@ function fakePanes(): {
 function startPtyTty(
   home: string,
   fake: FakeBackend,
-  options: { editor?: { face: HostEditor }; pty?: PtyModule; remote?: string } = {},
+  options: {
+    editor?: { face: HostEditor }
+    pty?: PtyModule
+    remote?: string
+    readClipboard?: () => Promise<ClipboardPaste>
+  } = {},
 ): { input: PassThrough & { isTTY: true; setRawMode(mode: boolean): void; setEncoding(): void }; painted(): string; run: Promise<number> } {
   const input = Object.assign(new PassThrough(), {
     isTTY: true as const,
@@ -3107,6 +3160,7 @@ function startPtyTty(
     escapeTimeoutMs: 20,
     ...(options.pty === undefined ? {} : { pty: options.pty }),
     ...(options.remote === undefined ? {} : { remote: options.remote }),
+    ...(options.readClipboard === undefined ? {} : { readClipboard: options.readClipboard }),
     // A remote tab names a machine; fixing it here keeps the suite from shelling
     // out to ssh for a title it never asserts. A local window names none, which
     // is the default and needs no injection.

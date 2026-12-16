@@ -13,6 +13,27 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-16
+
+### Added
+
+- The editor column can paste a clipboard image directly into Markdown with
+  `Ctrl-V`: the client reads the image, the Host's Neovim writes it beside the
+  current note under `assets/` (or `g:hulala_paste_image_dir`) and inserts
+  `![](path)` at the cursor. It works the same way on local and SSH Hosts;
+  `g:hulala_paste_image_name` customizes the strftime filename template, and
+  non-image clipboards keep `Ctrl-V`'s Neovim meaning.
+
+### Fixed
+
+- The Session walk (`Ctrl-,` / `Ctrl-.`, `Ctrl-↑` / `Ctrl-↓` and their shifted
+  spellings) now stops at the ends of the list instead of wrapping. Pressing
+  "previous" on the topmost Session, or "next" on the last one, leaves the open
+  Session unchanged.
+- Markdown strong text (`**bold**`) in the editor column now wears the highlight
+  ink as well as bold, so it stays visibly emphasized when a terminal font has
+  no bold face and the markers are concealed.
+
 ## [0.4.7] - 2026-12-15
 
 ### Changed

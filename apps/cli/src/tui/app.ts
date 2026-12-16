@@ -54,6 +54,7 @@ import { renderPlugin } from './plugins/render.js'
 import { sessionPlugin } from './plugins/session.js'
 import { titlePlugin } from './plugins/title.js'
 import { updatePlugin } from './plugins/update.js'
+import type { ClipboardPaste } from './clipboard.js'
 import type { Forward } from '../remote/forward.js'
 import { remotePlugin } from './plugins/remote.js'
 import { railPlugin } from './plugins/rail.js'
@@ -139,6 +140,14 @@ export interface RunTerminalOptions {
    * clipboard tool or writing to the developer's own clipboard.
    */
   copySelection?: (text: string) => Promise<boolean | string>
+  /**
+   * Read the clipboard for a paste; tests inject a fixed answer instead.
+   *
+   * The composer and the editor column both paste from this machine's own
+   * clipboard, while the file they produce lives on the Host; injecting it keeps
+   * a test from touching the developer's clipboard or spawning a reader.
+   */
+  readClipboard?: () => Promise<ClipboardPaste>
   /**
    * Open one URL in the reader's browser; tests record it instead.
    *
@@ -355,7 +364,10 @@ export async function runTerminalClient(options: RunTerminalOptions): Promise<nu
     // Before the command surface: `/changelog` reads the service it provides.
     await ctx.plugin(changelogPlugin, { dataRoot })
     await ctx.plugin(pluginsPlugin, { color: colorEnabled() })
-    await ctx.plugin(commandsPlugin, { color: colorEnabled() })
+    await ctx.plugin(commandsPlugin, {
+      color: colorEnabled(),
+      ...(options.readClipboard === undefined ? {} : { readClipboard: options.readClipboard }),
+    })
     await ctx.plugin(inputPlugin, { debug: debugLog })
     const applyUpdate = options.applyUpdate ?? (production ? defaultApplyUpdate : undefined)
     await ctx.plugin(remotePlugin, {

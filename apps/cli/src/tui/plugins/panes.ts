@@ -122,6 +122,16 @@ export interface TuiPanes {
   dispose(): void
   /** Write a key into the visible column's process. */
   input(data: string): void
+  /**
+   * Save one clipboard image beside the editor's current file and link it.
+   *
+   * The clipboard was read on this machine, while the buffer and its files live
+   * on the Host; the image crosses as bytes so a local and an SSH Host take the
+   * same path. False when no editor column is running.
+   * @param image - base64 payload and media type of the clipboard image.
+   * @returns whether the editor took the image.
+   */
+  pasteImage(image: { readonly data: string; readonly mediaType: string }): boolean
   /** Whether the focused program keeps `Esc`, which it shares no chord with. */
   ownsEscape(): boolean
   /** Ask Neovim to leave, settling a refusal with a dialog. */
@@ -837,6 +847,12 @@ export function apply(ctx: Context, config: PanesPluginConfig): void {
     reset,
     dispose,
     input: (data: string) => { visibleRuntime()?.session.input(data) },
+    pasteImage: image => {
+      const runtime = runtimes.get('editor')
+      if (runtime === undefined || !(runtime.session instanceof NvimUi)) return false
+      runtime.session.pasteImage(image)
+      return true
+    },
     ownsEscape: () => {
       const runtime = focused ? visibleRuntime() : undefined
       if (runtime === undefined) return false

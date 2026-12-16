@@ -16,7 +16,13 @@
  */
 import { basename } from 'node:path'
 import type { PasteFile } from './data/remote.js'
-import { PASTE_MAX_BYTES, type ClipboardPaste, type PasteImageProblem } from './clipboard.js'
+import {
+  PASTE_MAX_BYTES,
+  imageMediaTypeOf,
+  type ClipboardImage,
+  type ClipboardPaste,
+  type PasteImageProblem,
+} from './clipboard.js'
 
 /** What one clipboard path is, before any of its bytes are read. */
 export interface LocalFileInfo {
@@ -84,4 +90,79 @@ export async function draftFromClipboard(pasted: ClipboardPaste, target: PasteTa
     copied.push(await target.save({ data, name: basename(path) }))
   }
   return { kind: 'paths', paths: copied }
+}
+
+/**
+ * What one clipboard read becomes inside the editor column.
+ *
+ * The editor has no draft to put a path into: its Neovim owns the note on the
+ * Host. An image therefore travels as bytes, and anything that is not an image
+ * leaves `Ctrl-V` to Neovim's own meaning rather than swallowing the key.
+ */
+export type EditorImageRead =
+  | { readonly kind: 'image'; readonly image: ClipboardImage }
+  | { readonly kind: 'none' }
+  | { readonly kind: 'refused'; readonly reason: PasteImageProblem }
+
+/** How the editor paste reads a copied file from this machine, injected for tests. */
+export interface EditorImageTarget {
+  readonly read: (path: string) => Promise<Uint8Array>
+  readonly inspect?: (path: string) => Promise<LocalFileInfo | undefined>
+}
+
+/** File extensions that name an image even before its bytes are read. */
+const IMAGE_NAME = /\.(?:png|jpe?g|webp|gif)$/iu
+
+/**
+ * Turn one clipboard read into the image bytes the editor sends to its Host.
+ *
+ * A screenshot is already pixels. A Finder copy is a path on this machine, so
+ * the bytes are read here and cross the same way — the Host may be another
+ * computer, and a path from this one would name nothing there. Text and
+ * non-image files return `none` so the key keeps its Neovim behaviour.
+ * @param pasted - what the clipboard held.
+ * @param target - this machine's file read side.
+ * @returns the image to send, no image, or why an image cannot be sent.
+ */
+export async function editorImageFromClipboard(
+  pasted: ClipboardPaste,
+  target: EditorImageTarget,
+): Promise<EditorImageRead> {
+  if (pasted.kind === 'image') return { kind: 'image', image: pasted.image }
+  if (pasted.kind === 'empty') {
+    return pasted.reason === 'too-large'
+      ? { kind: 'refused', reason: pasted.reason }
+      : { kind: 'none' }
+  }
+  if (pasted.kind !== 'files') return { kind: 'none' }
+  for (const path of pasted.paths) {
+    let info: LocalFileInfo | undefined
+    try {
+      info = await target.inspect?.(path)
+    } catch {
+      continue
+    }
+    if (info !== undefined && !info.regular) continue
+    if (info !== undefined && info.size > PASTE_MAX_BYTES) {
+      if (IMAGE_NAME.test(path)) return { kind: 'refused', reason: 'too-large' }
+      continue
+    }
+    let bytes: Uint8Array
+    try {
+      bytes = await target.read(path)
+    } catch {
+      continue
+    }
+    if (bytes.length === 0 || bytes.length > PASTE_MAX_BYTES) {
+      if (IMAGE_NAME.test(path)) return { kind: 'refused', reason: 'too-large' }
+      continue
+    }
+    const mediaType = imageMediaTypeOf(bytes)
+    if (mediaType === undefined) continue
+    return {
+      kind: 'image',
+      image: { data: Buffer.from(bytes).toString('base64'), mediaType, bytes: bytes.length },
+    }
+  }
+  return { kind: 'none' }
 }

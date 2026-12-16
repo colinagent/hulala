@@ -367,6 +367,17 @@ export function apply(ctx: Context, config: InputPluginConfig): void {
     // keys (already taken) and `Esc`; anything else consumed here would be
     // stolen from the program.
     if (panes.focused) {
+      // The clipboard belongs to this process, so `Ctrl-V` in the editor can
+      // send a screenshot to the Host's Neovim instead of feeding the key to
+      // Neovim. Without an image on the clipboard the command returns false and
+      // the key keeps its Neovim meaning (visual block, literal insert).
+      if (panes.visible === 'editor' && matchesAction('app.pasteImage', data)) {
+        if (isKeyRelease(data)) return { consume: true }
+        void commands.pasteImageToEditor().then(handled => {
+          if (!handled && panes.focused && panes.visible === 'editor') panes.input(data)
+        })
+        return { consume: true }
+      }
       // `Esc` leaves only while the program has nothing to cancel: Neovim in
       // insert mode and a full-screen program keep the key (`ownsEscape`).
       const escapeKey = matchesKey(data, 'escape')

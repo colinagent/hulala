@@ -56,7 +56,11 @@ a file opens it beside the tree in the same column.
   goes into the draft as text. An image or a copied file is stored in the Host's
   own temp directory first (`$TMPDIR/hulala-pastes/`, `/tmp/hulala-pastes/` on
   Linux; the OS reclaims it), so the path names a file the model can open — on
-  your machine or, through `hulala ssh`, on the one it actually runs on.
+  your machine or, through `hulala ssh`, on the one it actually runs on. In the
+  editor column, `Ctrl-V` on a clipboard image saves it beside the current note
+  (`assets/`, named `%Y%m%d-%H%M%S`) and inserts `![](assets/…png)` at the
+  cursor; `g:hulala_paste_image_dir` and `g:hulala_paste_image_name` override
+  the folder and the strftime name template.
 - **The Harness surfaces, not a copy** — streaming output, approvals, questions,
   model selection, cancellation, `/connect`, `/api` and `/api/remote.mux`.
 - **Plugins are DSH plugins** — a bundle installed into the Host profile with

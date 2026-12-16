@@ -10,6 +10,7 @@
  * @module hulala-cli/tui/editor/nvimUi
  */
 import { CURSOR_MARKER, visibleWidth, truncateToWidth } from '@earendil-works/pi-tui'
+import { PASTE_IMAGE_LUA } from '@hulala/editor-home'
 import { Grid } from './grid.js'
 import { decodeKeys, keyNotation, notationOf, type KeyInput } from '../input/keys.js'
 import { decodeMsgpack, encodeMsgpack, type Msgpack } from './msgpack.js'
@@ -456,6 +457,21 @@ export class NvimUi {
   inputNotation(notation: string): void {
     if (this.disposed || notation === '') return
     this.request('nvim_input', [notation])
+  }
+
+  /**
+   * Save one clipboard image beside the current file on the Host and insert its
+   * link at the cursor.
+   *
+   * The client read the clipboard because it is the reader's own; the request
+   * carries the bytes to the Neovim that owns the buffer, so a local Host and an
+   * SSH Host take the same path. The script computes the destination relative to
+   * the open file, so the client never guesses at a filesystem it cannot see.
+   * @param image - base64 payload and media type of the clipboard image.
+   */
+  pasteImage(image: { readonly data: string; readonly mediaType: string }): void {
+    if (this.disposed) return
+    this.request('nvim_exec_lua', [PASTE_IMAGE_LUA, [image.data, image.mediaType]])
   }
 
   /**

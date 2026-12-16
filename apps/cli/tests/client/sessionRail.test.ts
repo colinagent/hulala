@@ -93,11 +93,13 @@ test('the Session walk follows the list: this directory, then the rest, blank ro
   // The `all` fold decides what is painted, not what the key can reach.
   expect(railStepTarget({ ...base, allExpanded: false }, 1)).toBe('session-elder')
   expect(railStepTarget(base, 1) === 'session-blank').toBe(false)
-  // Past the last row of this directory the walk crosses into the next one, and
-  // from the last row of all it wraps to the head.
+  // Past the last row of this directory the walk crosses into the next one.
   expect(railStepTarget({ ...base, currentId: 'session-elder' }, 1)).toBe('session-foreign')
-  expect(railStepTarget({ ...base, currentId: 'session-foreign' }, 1)).toBe('session-current')
-  expect(railStepTarget({ ...base, currentId: 'session-current' }, -1)).toBe('session-foreign')
+  expect(railStepTarget({ ...base, currentId: 'session-foreign' }, -1)).toBe('session-elder')
+  // The ends are stops, not wraps: the top row has no previous Session and the
+  // bottom row has no next one.
+  expect(railStepTarget({ ...base, currentId: 'session-current' }, -1)).toBeUndefined()
+  expect(railStepTarget({ ...base, currentId: 'session-foreign' }, 1)).toBeUndefined()
 })
 
 test('a lone Session has nowhere to step, and an unlisted one starts at an end', () => {

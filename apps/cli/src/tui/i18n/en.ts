@@ -71,7 +71,7 @@ export const en: MessageTable = {
   'keymap.action.thinking': 'cycle the thinking level',
   'keymap.action.dequeue': 'take queued messages back into the composer',
   'keymap.action.expand': 'expand or collapse every detail row',
-  'keymap.action.pasteImage': 'paste a file, image or text from the clipboard as a path',
+  'keymap.action.pasteImage': 'paste clipboard text or a file path into the prompt, or an image beside the note in the editor',
   'keymap.action.redraw': 'redraw the frame',
   'keymap.action.sessionPrevious': 'open the previous Session in the rail order',
   'keymap.action.sessionNext': 'open the next Session in the rail order',

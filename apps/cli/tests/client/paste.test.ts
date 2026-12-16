@@ -7,10 +7,10 @@
  * A screenshot is always stored, because pixels have no path of their own.
  */
 import { expect, test } from 'bun:test'
-import { draftFromClipboard, type LocalFileInfo, type PasteTarget } from '../../src/tui/paste.js'
-import type { ClipboardPaste } from '../../src/tui/clipboard.js'
+import { draftFromClipboard, editorImageFromClipboard, type LocalFileInfo, type PasteTarget } from '../../src/tui/paste.js'
+import { PASTE_MAX_BYTES, type ClipboardPaste } from '../../src/tui/clipboard.js'
 
-const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47])
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
 interface Calls {
   readonly saved: { data: Uint8Array; mediaType?: string; name?: string }[]
@@ -112,4 +112,45 @@ test('a copied file past the limit is refused from its size, never read', async 
   expect(await draftFromClipboard(pasted, fake.target)).toEqual({ kind: 'refused', reason: 'too-large' })
   expect(fake.calls.stats).toEqual(['/Users/me/video.mov'])
   expect(fake.calls.read).toEqual([])
+})
+
+test('an editor paste carries clipboard pixels as bytes for the Host', async () => {
+  const result = await editorImageFromClipboard(image, {
+    async read() { throw new Error('pixels need no local read') },
+  })
+  expect(result).toEqual({ kind: 'image', image: { data: PNG.toString('base64'), mediaType: 'image/png', bytes: PNG.length } })
+})
+
+test('an editor paste reads a Finder-copied image so it crosses to another Host', async () => {
+  const read: string[] = []
+  const result = await editorImageFromClipboard(
+    { kind: 'files', paths: ['/Users/me/notes.txt', '/Users/me/shot.png'] },
+    {
+      async inspect() { return { size: 64, regular: true } },
+      async read(path) {
+        read.push(path)
+        return path.endsWith('.txt') ? Buffer.from('not an image') : PNG
+      },
+    },
+  )
+  expect(result).toEqual({ kind: 'image', image: { data: PNG.toString('base64'), mediaType: 'image/png', bytes: PNG.length } })
+  expect(read).toEqual(['/Users/me/notes.txt', '/Users/me/shot.png'])
+})
+
+test('non-image clipboard content leaves the editor key to Neovim', async () => {
+  const target = { async read() { return PNG } }
+  expect(await editorImageFromClipboard({ kind: 'text', text: 'hello' }, target)).toEqual({ kind: 'none' })
+  expect(await editorImageFromClipboard({ kind: 'empty', reason: 'empty' }, target)).toEqual({ kind: 'none' })
+  expect(await editorImageFromClipboard({ kind: 'files', paths: ['/Users/me/notes.txt'] }, {
+    async read() { return Buffer.from('plain text') },
+  })).toEqual({ kind: 'none' })
+})
+
+test('an oversized editor image is refused rather than silently ignored', async () => {
+  expect(await editorImageFromClipboard({ kind: 'empty', reason: 'too-large' }, { async read() { return PNG } }))
+    .toEqual({ kind: 'refused', reason: 'too-large' })
+  expect(await editorImageFromClipboard({ kind: 'files', paths: ['/Users/me/huge.png'] }, {
+    async inspect() { return { size: PASTE_MAX_BYTES + 1, regular: true } },
+    async read() { throw new Error('never read') },
+  })).toEqual({ kind: 'refused', reason: 'too-large' })
 })

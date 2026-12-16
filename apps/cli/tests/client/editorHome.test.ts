@@ -201,6 +201,12 @@ test('the shipped settings render Markdown from the bundled plugin', () => {
   // groups are the legacy markdown ones; treesitter captures are set as well.
   expect(written).toContain('"markdownH" .. level')
   expect(written).toContain('"@markup.heading." .. level')
+  // Strong text also wears the highlight ink: a font without a bold face would
+  // otherwise show `**text**` as plain body text once the markers are hidden.
+  expect(written).toContain('local strong = { fg = strong_ink, bold = true }')
+  expect(written).toContain('vim.api.nvim_set_hl(0, "markdownBold", strong)')
+  expect(written).toContain('vim.api.nvim_set_hl(0, "@markup.strong", strong)')
+  expect(written).toContain('vim.api.nvim_set_hl(0, "@markup.strong.markdown_inline", strong)')
   // The document stays rendered in normal mode: upstream reveals the raw source
   // under the cursor, which flips a whole table row back to its pipes mid-read.
   expect(written).toContain('anti_conceal = { disabled_modes = { "n" } }')

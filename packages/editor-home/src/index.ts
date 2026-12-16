@@ -11,4 +11,5 @@
 export * from './editorHome.js'
 export * from './editorTheme.js'
 export * from './nvimConfig.js'
+export * from './pasteImage.js'
 export * from './ripgrep.js'

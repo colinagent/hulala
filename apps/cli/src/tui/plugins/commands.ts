@@ -23,8 +23,8 @@
 import { readFile, stat } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PasteFile, TerminalPromptMode, TerminalSession } from '../data/remote.js'
-import { liveImageReadPorts, readClipboardPaste } from '../clipboard.js'
-import { draftFromClipboard } from '../paste.js'
+import { liveImageReadPorts, readClipboardPaste, type ClipboardPaste } from '../clipboard.js'
+import { draftFromClipboard, editorImageFromClipboard } from '../paste.js'
 import { languageName, parseLanguage } from '../../language.js'
 import { KEY_ACTIONS, actionHint, shipsUnbound } from '../../keymap.js'
 import type { PaneKind } from '../pane/focus.js'
@@ -59,6 +59,15 @@ export interface TuiCommands {
   submit(line: string, mode: TerminalPromptMode): Promise<void>
   /** Read the clipboard and put it in the draft as a path or as text. */
   paste(): Promise<void>
+  /**
+   * Paste a clipboard image into the focused editor column, if it holds one.
+   *
+   * The clipboard is read here, on the client, while the file is written by the
+   * Host's Neovim beside the note and linked at the cursor. False leaves the key
+   * to Neovim, so `Ctrl-V` still means visual block when the clipboard has no
+   * image. True when the paste was handled, including a spoken refusal.
+   */
+  pasteImageToEditor(): Promise<boolean>
   /** Move every queued occurrence back into the composer. */
   dequeue(): Promise<void>
   /** `Enter` steers a running turn; the queue chord always queues. */
@@ -134,6 +143,8 @@ export type FramePanel = 'rail' | 'chat' | 'terminal' | 'editor'
 /** Colour flag for the help overlay. */
 export interface CommandsPluginConfig {
   readonly color: boolean
+  /** Read the clipboard; injected so a test can paste a fake image. */
+  readonly readClipboard?: () => Promise<ClipboardPaste>
 }
 
 /** Provide the command surface. */
@@ -155,6 +166,7 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
   const { reducer } = ctx.hulalaViewModel
   const { editor } = ctx.hulalaComposer
   const focus = ctx.hulalaFocus
+  const readClipboard = config.readClipboard ?? (() => readClipboardPaste(liveImageReadPorts()))
 
   /** Drafts typed before a Session existed, kept with the mode their gesture named. */
   const pendingLines: Array<{ line: string; mode: TerminalPromptMode }> = []
@@ -658,7 +670,7 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
    */
   const paste = async (): Promise<void> => {
     if (lifecycle.closing) return
-    const pasted = await readClipboardPaste(liveImageReadPorts())
+    const pasted = await readClipboard()
     const draft = await draftFromClipboard(pasted, {
       local: backend.host.local === true,
       save: async file => await saveOnHost(file),
@@ -678,6 +690,42 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
       return
     }
     insertAtCursor(draft.kind === 'text' ? draft.text : draft.paths.join('\n'))
+  }
+
+  /**
+   * Put a clipboard image into the editor column, beside the open note.
+   *
+   * The bytes are read on this machine and handed to the Host's Neovim through
+   * the editor channel; the Host chooses the file name and path from the open
+   * buffer, so a local and an SSH Host share one path. With no image on the
+   * clipboard this returns false and the input pipeline forwards the key to
+   * Neovim, which is why `Ctrl-V` still works as visual block.
+   */
+  const pasteImageToEditor = async (): Promise<boolean> => {
+    if (lifecycle.closing) return false
+    const pasted = await readClipboard().catch((caught: unknown) => {
+      failure(caught)
+      return undefined
+    })
+    if (pasted === undefined) return true
+    const result = await editorImageFromClipboard(pasted, {
+      read: async path => await readFile(path),
+      inspect: async path => {
+        const info = await stat(path)
+        return { size: info.size, regular: info.isFile() }
+      },
+    }).catch((caught: unknown) => {
+      failure(caught)
+      return undefined
+    })
+    if (result === undefined) return true
+    if (result.kind === 'none') return false
+    if (result.kind === 'refused') {
+      reducer.addNotice(t('notice.pasteProblem', { reason: result.reason }))
+      repaint()
+      return true
+    }
+    return panes.pasteImage(result.image)
   }
 
   /**
@@ -817,6 +865,7 @@ export function apply(ctx: Context, config: CommandsPluginConfig): void {
   ctx.provide('hulalaCommands', {
     submit,
     paste,
+    pasteImageToEditor,
     dequeue,
     openPalette,
     focusPanel,

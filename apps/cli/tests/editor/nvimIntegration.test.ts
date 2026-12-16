@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { NVIM_BASE_LUA } from '@hulala/editor-home'
+import { FALLBACK_THEME, NVIM_BASE_LUA } from '@hulala/editor-home'
 import { NvimUi } from '../../src/tui/editor/nvimUi.ts'
 
 /**
@@ -205,6 +205,111 @@ integration('a link into a passage opens the file at that line', async () => {
     expect(has('row 1 of the file')).toBe(false)
 
     editor.ui.inputNotation(':q!<CR>')
+    await waitFor(() => editor.exitCode() !== undefined, 'Neovim to exit')
+  } finally {
+    await editor.stop()
+    rmSync(cwd, { recursive: true, force: true })
+  }
+}, 20_000)
+
+integration('concealed Markdown strong text keeps a visible emphasis', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'hulala-nvim-strong-'))
+  const name = 'strong.md'
+  writeFileSync(join(cwd, name), 'plain\n\n**aaa**\n')
+  const settings = join(cwd, 'hulala.lua')
+  writeFileSync(settings, NVIM_BASE_LUA)
+  const vendor = join(import.meta.dir, '..', '..', 'vendor')
+  const editor = startEditor({
+    cwd,
+    // `startEditor` opens Neovim with `-u NONE`, so turn on filetype and syntax
+    // and source the plugin's entry point the way a normal startup does.
+    args: [
+      '--cmd', 'filetype plugin indent on',
+      '--cmd', 'syntax enable',
+      '--cmd', `lua dofile([[${settings}]])`,
+      '--cmd', 'runtime plugin/render-markdown.lua',
+      name,
+    ],
+    env: {
+      HULALA_NVIM_THEME: JSON.stringify(FALLBACK_THEME),
+      HULALA_NVIM_BUNDLED_PLUGINS: vendor,
+      HULALA_NVIM_SNACKS: join(vendor, 'snacks.nvim'),
+      HULALA_NVIM_PLUGIN_DIR: join(cwd, 'plugins'),
+      XDG_STATE_HOME: join(cwd, 'state'),
+      XDG_DATA_HOME: join(cwd, 'data'),
+      XDG_CACHE_HOME: join(cwd, 'cache'),
+    },
+    cols: 40,
+    rows: 8,
+  })
+  const has = (text: string): boolean => editor.screen().some(line => line.includes(text))
+  const ink = FALLBACK_THEME.highlight
+  const [r, g, b] = [ink.slice(1, 3), ink.slice(3, 5), ink.slice(5, 7)].map(part => Number.parseInt(part, 16))
+
+  try {
+    // The cursor starts on line 1, so the strong line is rendered: its markers
+    // are concealed and the word is drawn in the highlight ink plus bold.
+    await waitFor(() => has('aaa') && !has('**aaa**'), 'the rendered strong text')
+    const line = editor.ui.renderScreen(40, 8, 'none', '').find(row => plain(row).includes('aaa')) ?? ''
+    expect(line).toContain(`\u001b[1;38;2;${r};${g};${b}maaa`)
+
+    editor.ui.inputNotation(':q!<CR>')
+    await waitFor(() => editor.exitCode() !== undefined, 'Neovim to exit')
+  } finally {
+    await editor.stop()
+    rmSync(cwd, { recursive: true, force: true })
+  }
+}, 20_000)
+
+integration('a clipboard image is saved beside the note and linked at the cursor', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'hulala-nvim-paste-image-'))
+  const name = 'notes.md'
+  writeFileSync(join(cwd, name), 'hello\n')
+  const settings = join(cwd, 'hulala.lua')
+  writeFileSync(settings, NVIM_BASE_LUA)
+  const editor = startEditor({
+    cwd,
+    args: ['--cmd', `lua dofile([[${settings}]])`, name],
+    env: {
+      XDG_STATE_HOME: join(cwd, 'state'),
+      XDG_DATA_HOME: join(cwd, 'data'),
+      XDG_CACHE_HOME: join(cwd, 'cache'),
+    },
+    cols: 120,
+    rows: 8,
+  })
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
+  const image = { data: png.toString('base64'), mediaType: 'image/png' }
+
+  try {
+    await waitFor(() => editor.screen().some(line => line.includes('hello')), 'the note')
+    // Insert mode, at the end of the line: the link lands at the cursor and
+    // Neovim stays in insert mode for the next word.
+    editor.ui.inputNotation('A')
+    await waitFor(() => editor.ui.currentMode() === 'i', 'insert mode')
+    editor.ui.pasteImage(image)
+    await waitFor(() => editor.screen().some(line => line.includes('![](assets/')), 'the default image link')
+    expect(editor.ui.currentMode()).toBe('i')
+    const assets = join(cwd, 'assets')
+    const files = readdirSync(assets)
+    expect(files).toHaveLength(1)
+    expect(files[0]).toMatch(/^\d{8}-\d{6}\.png$/)
+    expect(readFileSync(join(assets, files[0]!))).toEqual(png)
+
+    // The folder and the filename template are user settings; a second paste
+    // with the same name keeps the first file instead of overwriting it.
+    editor.ui.inputNotation('<Esc>:lua vim.g.hulala_paste_image_dir = "images"; vim.g.hulala_paste_image_name = "shot"<CR>')
+    await waitFor(() => editor.ui.currentMode() === 'n', 'normal mode for the Ex command')
+    editor.ui.inputNotation('A')
+    await waitFor(() => editor.ui.currentMode() === 'i', 'insert mode again')
+    editor.ui.pasteImage(image)
+    await waitFor(() => editor.screen().some(line => line.includes('images/shot.png')), 'the custom image link')
+    editor.ui.pasteImage(image)
+    await waitFor(() => editor.screen().some(line => line.includes('images/shot-1.png')), 'the collision suffix')
+    expect(readFileSync(join(cwd, 'images', 'shot.png'))).toEqual(png)
+    expect(readFileSync(join(cwd, 'images', 'shot-1.png'))).toEqual(png)
+
+    editor.ui.inputNotation('<Esc>:q!<CR>')
     await waitFor(() => editor.exitCode() !== undefined, 'Neovim to exit')
   } finally {
     await editor.stop()

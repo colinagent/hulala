@@ -232,8 +232,9 @@ export function railLists(state: RailState): RailLists {
  * newest first — as though the `all` section were unfolded and every page
  * revealed: the fold decides what is painted, not what exists, so the key keeps
  * walking while the rail shows one directory. Blank Sessions stay out of the
- * walk unless one is open, exactly as in the list, and the walk wraps at both
- * ends.
+ * walk unless one is open, exactly as in the list, and the walk stops at both
+ * ends: there is no previous Session above the top row and no next one past the
+ * bottom, so pressing the key again there leaves the open Session alone.
  * @param state - the rail's current data.
  * @param direction - `1` for the row below, `-1` for the row above.
  * @returns the id to open, or undefined when there is nowhere to go.
@@ -241,12 +242,12 @@ export function railLists(state: RailState): RailLists {
 export function railStepTarget(state: RailState, direction: -1 | 1): string | undefined {
   const { current, foreign } = railLists({ ...state, query: '', allExpanded: true, revealed: true })
   const order = [...current, ...foreign]
-  if (order.length < 2) return undefined
+  if (order.length === 0) return undefined
   const at = order.findIndex(session => session.sessionId === state.currentId)
   // An open Session the Host has not listed yet (a first launch) starts the walk
   // just outside the row it would have had, so the first press lands on an end.
-  const from = at < 0 ? (direction === 1 ? -1 : 0) : at
-  const next = order[((from + direction) % order.length + order.length) % order.length]
+  if (at < 0) return (direction === 1 ? order[0] : order[order.length - 1])?.sessionId
+  const next = order[at + direction]
   return next === undefined || next.sessionId === state.currentId ? undefined : next.sessionId
 }
 

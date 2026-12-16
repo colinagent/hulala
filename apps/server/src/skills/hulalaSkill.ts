@@ -40,7 +40,7 @@ export const HULALA_SHORTCUTS: readonly SkillShortcut[] = [
   { action: 'app.cancel', keys: 'Ctrl-C', description: 'clear the draft, then cancel the turn; twice quits' },
   { action: 'app.thinking', keys: 'Shift-Tab', description: 'cycle the thinking level' },
   { action: 'app.dequeue', keys: 'Alt-↑', description: 'take queued messages back into the composer' },
-  { action: 'app.pasteImage', keys: 'Ctrl-V', description: 'paste a file, image or text from the clipboard as a path' },
+  { action: 'app.pasteImage', keys: 'Ctrl-V', description: 'paste clipboard text or a file path into the prompt, or an image beside the note in the editor' },
   { action: 'app.expand', keys: 'Ctrl-O', description: 'expand or collapse every detail row' },
   { action: 'app.interactions', keys: 'Alt-G', description: 'reopen the question this Session is waiting on' },
   { action: 'app.redraw', keys: 'Cmd-L / Ctrl-Shift-L', description: 'redraw the frame' },
