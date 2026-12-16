@@ -315,12 +315,18 @@ export async function ensureRuntimeDependencies(
     for (const key of ['http_proxy', 'https_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'npm_config_proxy', 'npm_config_https_proxy']) environment[key] = proxy
     log(`Using the system proxy ${proxy}`)
   }
+  const lockPath = join(runtime, 'package-lock.json')
+  const packagedLock = await readFile(lockPath).catch(() => undefined)
   const work = await mkdtemp(join(tmpdir(), 'hulala runtime '))
   try {
     const lock = join(work, 'package-lock.json')
     await download(assets.lock.url, lock, assets.lock.sha256)
     await rm(modules, { recursive: true, force: true })
-    await writeFile(join(runtime, 'package-lock.json'), await readFile(lock), { mode: 0o600 })
+    // The release publishes one shared lock for every target, while the archive
+    // carries the lock its own npm resolved. Installing from the shared lock
+    // must not leave that file changed: the package manifest hashes every
+    // archive file, and `verifyPackage` runs on this directory immediately after.
+    await writeFile(lockPath, await readFile(lock), { mode: 0o600 })
     const failure = await installDependencies(runtime, { log, env: environment })
     if (failure === undefined) {
       await writeMarker(runtime, { source: 'npm', lockSha256: assets.lock.sha256 })
@@ -351,6 +357,8 @@ export async function ensureRuntimeDependencies(
     await writeMarker(runtime, { source: 'pack', packSha256: assets.pack.sha256 })
     return { source: 'pack' }
   } finally {
+    if (packagedLock === undefined) await rm(lockPath, { force: true })
+    else await writeFile(lockPath, packagedLock, { mode: 0o600 })
     await rm(work, { recursive: true, force: true })
   }
 }

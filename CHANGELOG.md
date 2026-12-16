@@ -13,6 +13,18 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.4.9] - 2026-12-16
+
+### Fixed
+
+- Installing 0.4.8 on macOS and Linux arm64 could stop at
+  `Integrity mismatch: runtime/package-lock.json`: the installer replaced the
+  archive's own lock with the shared release lock before validating the package.
+  It now restores the packaged lock after installing the dependency tree, so
+  `curl | sh`, `hulala install` and `hulala update` succeed on every target.
+  The runtime dependency set also pins `@deepseek-ai/cordis-plugin-timer`
+  1.3.0 so npm closure stays compatible with the bundled Cordis 4.2.0.
+
 ## [0.4.8] - 2026-12-16
 
 ### Added
