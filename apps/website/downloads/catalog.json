@@ -4609,6 +4609,54 @@
     "retired": true
   },
   {
+    "key": "hulala/web/0.4.10/hulala-0.4.10-darwin-arm64.tar.gz",
+    "size": 12197061,
+    "sha256": "9435d70e1a9f0c4efc2de69a35794019ae364c343a73c3ebbe681595f3090c82",
+    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.10/hulala-0.4.10-darwin-arm64.tar.gz"
+  },
+  {
+    "key": "hulala/web/0.4.10/hulala-0.4.10-darwin-x64.tar.gz",
+    "size": 12446518,
+    "sha256": "3bc47857db30e4e4c5d3693f13558e24140157051a5b89a93119d25e6b48e113",
+    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.10/hulala-0.4.10-darwin-x64.tar.gz"
+  },
+  {
+    "key": "hulala/web/0.4.10/hulala-0.4.10-linux-arm64.tar.gz",
+    "size": 13931108,
+    "sha256": "4ba7f47e03e1026f8bdfcaf4a6dfdae8c81021e269341d9f5bc156db70e0e3a5",
+    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.10/hulala-0.4.10-linux-arm64.tar.gz"
+  },
+  {
+    "key": "hulala/web/0.4.10/hulala-0.4.10-linux-x64.tar.gz",
+    "size": 13962428,
+    "sha256": "644db2a8614c6fac3aa61527b5b7076717efa1241eeea29950c48728ff8295b7",
+    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.10/hulala-0.4.10-linux-x64.tar.gz"
+  },
+  {
+    "key": "hulala/web/0.4.10/install.sh",
+    "size": 27677,
+    "sha256": "f8ea6d9cba878ac6753c8838b6bda9c3870c2e15586ba7e0932a426689b01714",
+    "static": true
+  },
+  {
+    "key": "hulala/web/0.4.10/runtime-package-lock.json",
+    "size": 618198,
+    "sha256": "0624bc18c7f17620bbf329673c995038c65c3f66a2721f2528ffa869c5aa83b2",
+    "static": true
+  },
+  {
+    "key": "hulala/web/0.4.10/SHASUMS256.txt",
+    "size": 486,
+    "sha256": "fdebda25a9a80f1afb9ced51aa7f442a7d8947b6d0ec16f31ca6367b60a59ca8",
+    "static": true
+  },
+  {
+    "key": "hulala/web/0.4.10/web-releases.json",
+    "size": 2500,
+    "sha256": "1bacf110f7d96fa0128067eccf7ec38113fc392908321f87c33724dcca9113f0",
+    "static": true
+  },
+  {
     "key": "hulala/web/0.4.2/hulala-0.4.2-darwin-arm64.tar.gz",
     "size": 11994050,
     "sha256": "88bee3b6fa5e7e35f35ce1a221b9a14b8e7fb780ea1e60020ee30edbbccb3044",
@@ -4976,49 +5024,53 @@
     "key": "hulala/web/0.4.9/hulala-0.4.9-darwin-arm64.tar.gz",
     "size": 12196911,
     "sha256": "6f91868914cb0664bf8f1c17a9152214830add274fcd40f3e1a1fc590a7028e2",
+    "retired": true,
     "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.9/hulala-0.4.9-darwin-arm64.tar.gz"
   },
   {
     "key": "hulala/web/0.4.9/hulala-0.4.9-darwin-x64.tar.gz",
     "size": 12447361,
     "sha256": "cbcbf576c786bd6cf83fda80fc2e2486cad25ff681aa6ecdf5b0471ea39d8666",
+    "retired": true,
     "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.9/hulala-0.4.9-darwin-x64.tar.gz"
   },
   {
     "key": "hulala/web/0.4.9/hulala-0.4.9-linux-arm64.tar.gz",
     "size": 13930697,
     "sha256": "74bb27237151f2effd34060dc645ef02d8a5fa54092ffeb2193d2fd930b43bf9",
+    "retired": true,
     "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.9/hulala-0.4.9-linux-arm64.tar.gz"
   },
   {
     "key": "hulala/web/0.4.9/hulala-0.4.9-linux-x64.tar.gz",
     "size": 13959429,
     "sha256": "395145e2ad8c36018d537c4037e2e8e58a5a0e074c5b00d77f69ed042d428831",
+    "retired": true,
     "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.9/hulala-0.4.9-linux-x64.tar.gz"
   },
   {
     "key": "hulala/web/0.4.9/install.sh",
     "size": 27669,
     "sha256": "b42625a03f256c7ed45bc28118f0bcb01f6101d2a946e605f5e6ae7d5c817b9f",
-    "static": true
+    "retired": true
   },
   {
     "key": "hulala/web/0.4.9/runtime-package-lock.json",
     "size": 637424,
     "sha256": "73487490597e85f8dd85eeb53a50987d9360d534916f534dee3600213ea9738f",
-    "static": true
+    "retired": true
   },
   {
     "key": "hulala/web/0.4.9/SHASUMS256.txt",
     "size": 482,
     "sha256": "bddcba7e82608f61884e49f2bd470d34cbd3099637b839aef4d930d595903f3d",
-    "static": true
+    "retired": true
   },
   {
     "key": "hulala/web/0.4.9/web-releases.json",
     "size": 2486,
     "sha256": "a27dc5bc27ead6c09475047fd028fa3d3b87dbec9f618a6d4098ba03e7267aad",
-    "static": true
+    "retired": true
   },
   {
     "key": "hulala/web/installer-fixes/20261016/install.sh",
@@ -7392,6 +7444,34 @@
     "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.1/hulala-0.4.1-linux-x64.tar.gz"
   },
   {
+    "key": "hulala/web/latest/hulala-0.4.10-darwin-arm64.tar.gz",
+    "size": 12197061,
+    "sha256": "9435d70e1a9f0c4efc2de69a35794019ae364c343a73c3ebbe681595f3090c82",
+    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.10/hulala-0.4.10-darwin-arm64.tar.gz",
+    "objectKey": "hulala/web/0.4.10/hulala-0.4.10-darwin-arm64.tar.gz"
+  },
+  {
+    "key": "hulala/web/latest/hulala-0.4.10-darwin-x64.tar.gz",
+    "size": 12446518,
+    "sha256": "3bc47857db30e4e4c5d3693f13558e24140157051a5b89a93119d25e6b48e113",
+    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.10/hulala-0.4.10-darwin-x64.tar.gz",
+    "objectKey": "hulala/web/0.4.10/hulala-0.4.10-darwin-x64.tar.gz"
+  },
+  {
+    "key": "hulala/web/latest/hulala-0.4.10-linux-arm64.tar.gz",
+    "size": 13931108,
+    "sha256": "4ba7f47e03e1026f8bdfcaf4a6dfdae8c81021e269341d9f5bc156db70e0e3a5",
+    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.10/hulala-0.4.10-linux-arm64.tar.gz",
+    "objectKey": "hulala/web/0.4.10/hulala-0.4.10-linux-arm64.tar.gz"
+  },
+  {
+    "key": "hulala/web/latest/hulala-0.4.10-linux-x64.tar.gz",
+    "size": 13962428,
+    "sha256": "644db2a8614c6fac3aa61527b5b7076717efa1241eeea29950c48728ff8295b7",
+    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.10/hulala-0.4.10-linux-x64.tar.gz",
+    "objectKey": "hulala/web/0.4.10/hulala-0.4.10-linux-x64.tar.gz"
+  },
+  {
     "key": "hulala/web/latest/hulala-0.4.2-darwin-arm64.tar.gz",
     "size": 11994050,
     "sha256": "88bee3b6fa5e7e35f35ce1a221b9a14b8e7fb780ea1e60020ee30edbbccb3044",
@@ -7591,29 +7671,29 @@
     "key": "hulala/web/latest/hulala-0.4.9-darwin-arm64.tar.gz",
     "size": 12196911,
     "sha256": "6f91868914cb0664bf8f1c17a9152214830add274fcd40f3e1a1fc590a7028e2",
-    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.9/hulala-0.4.9-darwin-arm64.tar.gz",
-    "objectKey": "hulala/web/0.4.9/hulala-0.4.9-darwin-arm64.tar.gz"
+    "retired": true,
+    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.9/hulala-0.4.9-darwin-arm64.tar.gz"
   },
   {
     "key": "hulala/web/latest/hulala-0.4.9-darwin-x64.tar.gz",
     "size": 12447361,
     "sha256": "cbcbf576c786bd6cf83fda80fc2e2486cad25ff681aa6ecdf5b0471ea39d8666",
-    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.9/hulala-0.4.9-darwin-x64.tar.gz",
-    "objectKey": "hulala/web/0.4.9/hulala-0.4.9-darwin-x64.tar.gz"
+    "retired": true,
+    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.9/hulala-0.4.9-darwin-x64.tar.gz"
   },
   {
     "key": "hulala/web/latest/hulala-0.4.9-linux-arm64.tar.gz",
     "size": 13930697,
     "sha256": "74bb27237151f2effd34060dc645ef02d8a5fa54092ffeb2193d2fd930b43bf9",
-    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.9/hulala-0.4.9-linux-arm64.tar.gz",
-    "objectKey": "hulala/web/0.4.9/hulala-0.4.9-linux-arm64.tar.gz"
+    "retired": true,
+    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.9/hulala-0.4.9-linux-arm64.tar.gz"
   },
   {
     "key": "hulala/web/latest/hulala-0.4.9-linux-x64.tar.gz",
     "size": 13959429,
     "sha256": "395145e2ad8c36018d537c4037e2e8e58a5a0e074c5b00d77f69ed042d428831",
-    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.9/hulala-0.4.9-linux-x64.tar.gz",
-    "objectKey": "hulala/web/0.4.9/hulala-0.4.9-linux-x64.tar.gz"
+    "retired": true,
+    "fallback": "https://github.com/colinagent/hulala/releases/download/hulala-v0.4.9/hulala-0.4.9-linux-x64.tar.gz"
   },
   {
     "key": "hulala/web/latest/hulala-installer-0.1.6-darwin-arm64",
@@ -7658,30 +7738,30 @@
   },
   {
     "key": "hulala/web/latest/install.sh",
-    "size": 27669,
-    "sha256": "b42625a03f256c7ed45bc28118f0bcb01f6101d2a946e605f5e6ae7d5c817b9f",
+    "size": 27677,
+    "sha256": "f8ea6d9cba878ac6753c8838b6bda9c3870c2e15586ba7e0932a426689b01714",
     "static": true,
-    "objectKey": "hulala/web/0.4.9/install.sh"
+    "objectKey": "hulala/web/0.4.10/install.sh"
   },
   {
     "key": "hulala/web/latest/runtime-package-lock.json",
-    "size": 637424,
-    "sha256": "73487490597e85f8dd85eeb53a50987d9360d534916f534dee3600213ea9738f",
+    "size": 618198,
+    "sha256": "0624bc18c7f17620bbf329673c995038c65c3f66a2721f2528ffa869c5aa83b2",
     "static": true,
-    "objectKey": "hulala/web/0.4.9/runtime-package-lock.json"
+    "objectKey": "hulala/web/0.4.10/runtime-package-lock.json"
   },
   {
     "key": "hulala/web/latest/SHASUMS256.txt",
-    "size": 482,
-    "sha256": "bddcba7e82608f61884e49f2bd470d34cbd3099637b839aef4d930d595903f3d",
+    "size": 486,
+    "sha256": "fdebda25a9a80f1afb9ced51aa7f442a7d8947b6d0ec16f31ca6367b60a59ca8",
     "static": true,
-    "objectKey": "hulala/web/0.4.9/SHASUMS256.txt"
+    "objectKey": "hulala/web/0.4.10/SHASUMS256.txt"
   },
   {
     "key": "hulala/web/latest/web-releases.json",
-    "size": 2486,
-    "sha256": "a27dc5bc27ead6c09475047fd028fa3d3b87dbec9f618a6d4098ba03e7267aad",
+    "size": 2500,
+    "sha256": "1bacf110f7d96fa0128067eccf7ec38113fc392908321f87c33724dcca9113f0",
     "static": true,
-    "objectKey": "hulala/web/0.4.9/web-releases.json"
+    "objectKey": "hulala/web/0.4.10/web-releases.json"
   }
 ]
