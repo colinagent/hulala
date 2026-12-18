@@ -77,7 +77,7 @@ export class Transcript implements Component {
   /** Per-row overrides; the global toggles act as the baseline they flip. */
   private readonly flipped = new Set<TranscriptItem>()
   private hovered: TranscriptItem | undefined
-  private ranges: Array<{ item: TranscriptItem; start: number; end: number }> = []
+  private ranges: Array<{ item: TranscriptItem; start: number; end: number; foldable: boolean }> = []
   /**
    * The last assembled document: one rendered chunk per item, in order.
    *
@@ -220,7 +220,9 @@ export class Transcript implements Component {
     for (let index = 0; index < parts.length; index += 1) {
       const rendered = parts[index]!
       const item = this.items[index]!
-      this.ranges.push({ item, start: lines.length, end: lines.length + rendered.length })
+      const component = this.components.get(item)
+      const foldable = component instanceof UserMessage && component.foldsAt(width)
+      this.ranges.push({ item, start: lines.length, end: lines.length + rendered.length, foldable })
       for (const line of rendered) lines.push(line)
       // Two cards carry the same surface, so back to back they would fuse into
       // one slab with a seam of text in it. A page-background row is what keeps
@@ -267,6 +269,7 @@ export class Transcript implements Component {
     const target = row !== undefined && (
       row.item.kind === 'tool'
       || row.item.kind === 'reasoning'
+      || (row.item.kind === 'user' && row.foldable)
       || (row.item.kind === 'command' && commandExpandable(row.item))
     ) ? row.item : undefined
 
@@ -315,7 +318,7 @@ export class Transcript implements Component {
   private build(item: TranscriptItem): Component {
     switch (item.kind) {
       case 'user':
-        return new UserMessage(item.text, this.color)
+        return new UserMessage(item.text, this.color, () => this.rowExpanded(item))
       case 'reasoning':
         return new ThinkRow(
           item,

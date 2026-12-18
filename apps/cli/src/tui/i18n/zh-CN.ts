@@ -355,6 +355,7 @@ export const zhCN: MessageTable = {
   'command.compacted': ({ items, tokens }) => `已压缩 ${items} 条历史记录（约 ${tokens} tokens）`,
   'tool.in': '输入',
   'tool.out': '输出',
+  'user.moreLines': ({ n }) => `… +${n} 行`,
   'tool.moreLines': ({ n }) => `… +${n} 行`,
   'tool.earlierLines': ({ n }) => `… 上方 ${n} 行`,
   'tool.exit': ({ code }) => `退出 ${code}`,

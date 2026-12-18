@@ -199,6 +199,29 @@ test('the rail paints the path, the filter box, the rows and the folded `all`', 
   for (const line of lines) expect(visibleWidth(line)).toBe(20)
 })
 
+test('a Git branch sits under `all` at the bottom, and no row appears outside Git', () => {
+  const repo = harness({ branch: 'feature/session-rail' }, 8)
+  const lines = repo.rail.render(20).map(strip)
+  expect(lines).toHaveLength(8)
+  expect(lines[6]).toBe('▸ all'.padEnd(20))
+  expect(lines[7]).toBe('⎇ feature/session-r…'.padEnd(20))
+  // `all` remains the last cursor stop even with the row below it.
+  repo.rail.focused = true
+  repo.rail.startEditing('session-idle')
+  repo.rail.handleInput('\u001b[B')
+  const cursor = repo.rail.render(20)
+  expect(cursor[6]).toContain(CURSOR_MARKER)
+  // The branch row never takes the keyboard cursor.
+  expect(cursor[7]).not.toContain(CURSOR_MARKER)
+  expect(strip(cursor[7] ?? '')).toBe('⎇ feature/session-r…'.padEnd(20))
+
+  const plain = harness({}, 8)
+  const outside = plain.rail.render(20).map(strip)
+  expect(outside).toHaveLength(8)
+  expect(outside[7]).toBe('▸ all'.padEnd(20))
+  for (const line of [...lines, ...outside]) expect(visibleWidth(line)).toBe(20)
+})
+
 test('a running Session shows its spinner in the marker column', () => {
   const test = harness({
     sessions: [session({ sessionId: 'session-current', title: 'running now', running: true })],

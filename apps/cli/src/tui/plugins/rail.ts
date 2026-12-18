@@ -20,6 +20,16 @@ import { SessionRail, railLists } from '../view/sessionRail.js'
 import { splitDivider } from '../view/splitDivider.js'
 import { DIVIDER_STEP, railFits, railWidthFor } from '../view/layout.js'
 
+/**
+ * How often the visible rail re-reads the open directory's Git branch.
+ *
+ * The checkout can move under the window (the agent or the shell column runs
+ * `git switch`) and no Host event names that, so a quiet poll keeps the row
+ * honest; switching Sessions, pressing `r` and regaining window focus refresh
+ * it sooner.
+ */
+const BRANCH_REFRESH_MS = 5_000
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** The left column: list, filter, fold state and clock. */
@@ -91,6 +101,7 @@ export function apply(ctx: Context, config: RailPluginConfig): void {
   const render = ctx.hulalaRender
   const layout = ctx.hulalaLayout
   const session = ctx.hulalaSession
+  const backend = ctx.backend
   const { terminal, focus: focusOn } = ctx.hulalaTerminal
   const { reducer } = ctx.hulalaViewModel
   const composer = ctx.hulalaComposer
@@ -103,9 +114,56 @@ export function apply(ctx: Context, config: RailPluginConfig): void {
   let timer: ReturnType<typeof setInterval> | undefined
   let timerMs = 0
   let lastCwd = session.cwd
+  /** The open directory's branch, absent outside a Git checkout. */
+  let branch: string | undefined
+  /** The directory the newest branch read names, and when it started. */
+  let branchCwd: string | undefined
+  let branchReadAt = 0
+  /** Dropped out-of-order answers: only the newest read may fill the row. */
+  let branchGeneration = 0
+  let railWasShown = false
 
   // One row belongs to the frame: the status band under the columns.
   const pageRows = (): number => Math.max(1, (terminal.rows - 1) - 3)
+
+  /**
+   * Read the branch of the open directory, when it changed or when forced.
+   *
+   * A changed directory clears the old branch before the read so another tree's
+   * branch never sits under this directory's name while the Host answers. Every
+   * failure is "no branch row", never an error in the rail.
+   */
+  const loadBranch = (force = false): void => {
+    const target = session.cwd
+    const changed = branchCwd !== target
+    if (!force && !changed) return
+    branchCwd = target
+    if (changed && branch !== undefined) {
+      branch = undefined
+      render.request()
+    }
+    const generation = ++branchGeneration
+    branchReadAt = Date.now()
+    const read = backend.gitBranch
+    if (read === undefined) {
+      if (branch !== undefined) {
+        branch = undefined
+        render.request()
+      }
+      return
+    }
+    void read.call(backend, target)
+      .then((value) => {
+        if (generation !== branchGeneration) return
+        branch = value
+        render.request()
+      })
+      .catch(() => {
+        if (generation !== branchGeneration) return
+        branch = undefined
+        render.request()
+      })
+  }
 
   const rail = new SessionRail({
     state: () => ({
@@ -118,6 +176,7 @@ export function apply(ctx: Context, config: RailPluginConfig): void {
       // Rows between the header and the `all` row, minus the `+ new session` row.
       pageRows: pageRows(),
       now: Date.now(),
+      ...(branch === undefined ? {} : { branch }),
       pendingInteractions: ctx.get('hulalaInteractions')?.pendingSessions,
     }),
     rows: () => Math.max(4, terminal.rows - 1),
@@ -130,7 +189,7 @@ export function apply(ctx: Context, config: RailPluginConfig): void {
     onQuery: (next: string) => { query = next; render.request() },
     onAllExpanded: (expanded: boolean) => { allExpanded = expanded; syncTimer(); render.request() },
     onRevealed: (next: boolean) => { revealed = next; render.request() },
-    onRefresh: () => { void session.refresh() },
+    onRefresh: () => { void session.refresh(); loadBranch(true) },
     // The pointer sits on a column, not on the rule beside it.
     onPointer: () => layout.clearDividerHover(),
     // A press is the user pointing at the list: the coordinator clears whichever
@@ -216,7 +275,10 @@ export function apply(ctx: Context, config: RailPluginConfig): void {
     if (timer !== undefined && timerMs === wanted) return
     if (timer !== undefined) clearInterval(timer)
     timerMs = wanted
-    timer = setInterval(() => { render.request() }, wanted)
+    timer = setInterval(() => {
+      if (backend.gitBranch !== undefined && Date.now() - branchReadAt >= BRANCH_REFRESH_MS) loadBranch(true)
+      render.request()
+    }, wanted)
   }
 
   /** Drop the rail's claim on the keyboard, leaving focus to the next owner. */
@@ -247,6 +309,7 @@ export function apply(ctx: Context, config: RailPluginConfig): void {
     }
     focused = true
     query = ''
+    loadBranch(true)
     // The rail reads keys, not text (`imePolicy` on `SessionRail`), so focus is
     // what switches the input source to English — here and only here.
     rail.startEditing(session.id)
@@ -291,6 +354,9 @@ export function apply(ctx: Context, config: RailPluginConfig): void {
     } else if (focused) {
       focusOn(rail)
     }
+    const visible = layout.railShown
+    if (visible && !railWasShown) loadBranch(true)
+    railWasShown = visible
     syncTimer()
   })
 
@@ -301,17 +367,26 @@ export function apply(ctx: Context, config: RailPluginConfig): void {
     rail.selectCurrent(id)
     if (lastCwd !== session.cwd) revealed = false
     lastCwd = session.cwd
+    loadBranch(true)
     syncTimer()
     render.request()
   })
   ctx.on('hulala/session-changed', () => {
     rail.selectCurrent(session.id)
+    loadBranch()
     syncTimer()
   })
+  // A window that just came back to the front is the one moment a checkout made
+  // elsewhere is likely to have moved; read it before the next frame.
+  ctx.hulalaTerminal.observeFocus((focusedNow) => {
+    if (focusedNow) loadBranch(true)
+  })
 
+  loadBranch()
   render.onSync(syncTimer)
 
   ctx.effect(() => () => {
+    branchGeneration += 1
     if (timer !== undefined) clearInterval(timer)
     timer = undefined
     timerMs = 0
@@ -335,6 +410,6 @@ export function apply(ctx: Context, config: RailPluginConfig): void {
 /** Cordis object-form plugin. */
 export const railPlugin = {
   name: 'hulala-rail',
-  inject: ['hulalaRender', 'hulalaLayout', 'hulalaSession', 'hulalaTerminal', 'hulalaViewModel', 'hulalaComposer'],
+  inject: ['backend', 'hulalaRender', 'hulalaLayout', 'hulalaSession', 'hulalaTerminal', 'hulalaViewModel', 'hulalaComposer'],
   apply,
 }

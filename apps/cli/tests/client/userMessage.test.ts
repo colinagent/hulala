@@ -60,3 +60,41 @@ test('narrow terminals still render one panel row per line', () => {
   const lines = new UserMessage('hello', true).render(6).map(strip)
   expect(lines.every(line => visibleWidth(line) === 6)).toBe(true)
 })
+
+
+test('a prompt longer than five visual lines folds and counts the hidden rows', () => {
+  const text = Array.from({ length: 8 }, (_value, index) => `line ${String(index + 1)}`).join('\n')
+  const lines = new UserMessage(text, false).render(40).map(strip)
+  // Two panel padding rows, the five kept prompt rows, the counted hint row.
+  expect(lines).toHaveLength(8)
+  expect(lines.slice(1, 6).map(line => line.trimEnd())).toEqual([
+    ' ❯ line 1',
+    '   line 2',
+    '   line 3',
+    '   line 4',
+    '   line 5',
+  ])
+  expect(lines[6]).toStartWith('   ▸ … +3 lines')
+  expect(lines[7]).toBe(' '.repeat(40))
+})
+
+test('one wrapped line counts toward the five-row budget', () => {
+  const text = 'a prompt long enough to wrap over more than five rows at a narrow width even with word wrapping'
+  const lines = new UserMessage(text, false).render(20).map(strip)
+  expect(lines.some(line => line.includes('▸ … +'))).toBe(true)
+  expect(visibleWidth(lines[0]!)).toBe(20)
+})
+
+test('expanding a long prompt shows every row and removes the hint', () => {
+  const text = Array.from({ length: 8 }, (_value, index) => `line ${String(index + 1)}`).join('\n')
+  let expanded = false
+  const row = new UserMessage(text, false, () => expanded)
+  expect(row.foldsAt(40)).toBe(true)
+  expanded = true
+  const lines = row.render(40).map(strip)
+  expect(lines).toHaveLength(10)
+  expect(lines.some(line => line.includes('line 8'))).toBe(true)
+  expect(lines.some(line => line.includes('… +'))).toBe(false)
+  // A short prompt is not a disclosure target at any width.
+  expect(new UserMessage('short prompt', false).foldsAt(40)).toBe(false)
+})

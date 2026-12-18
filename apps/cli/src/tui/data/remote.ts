@@ -804,6 +804,15 @@ export interface TerminalBackend {
    */
   startupFacts?(sessionId: string): Promise<TerminalStartupFacts>
   /**
+   * The checked-out Git branch of a Host directory, or `undefined` outside Git.
+   *
+   * The branch is read on the Host, like every other workspace fact: the client
+   * can be attached to another machine whose paths name nothing here. Absent on
+   * a backend with no Git route (a fake Host in a test, an older Host), and the
+   * rail then simply leaves the branch row out.
+   */
+  gitBranch?(cwd: string): Promise<string | undefined>
+  /**
    * Switch one Session's preset through the Host's `/permission` command.
    *
    * The command is the single write path: it appends the selection and both
@@ -2015,6 +2024,27 @@ export async function createHostBackend(attachment: HostAttachment, context?: Co
         startupRoute(attachment.baseUrl, cookie, sessionId),
       ])
       return { skills, mcp: startup.mcp, problems: startup.problems }
+    },
+
+    async gitBranch(cwd) {
+      // The Host's existing `hulalaGit` gap plugin already owns Git reads; the
+      // client only displays its `branches` result. Every failure (outside Git,
+      // an older Host without the plugin, a dropped carrier) means "no branch
+      // row" rather than an error in the rail.
+      try {
+        const result = await connection.rpc.call(
+          '/api',
+          'hulalaGit/branches',
+          { args: { workspaceRoot: cwd } },
+          AbortSignal.timeout(5_000),
+        )
+        if (!result.ok) return undefined
+        const value = result.value as { current?: unknown } | null
+        const branch = typeof value?.current === 'string' ? value.current.trim() : ''
+        return branch === '' ? undefined : branch
+      } catch {
+        return undefined
+      }
     },
 
     async prompt(sessionId, text, mode) {

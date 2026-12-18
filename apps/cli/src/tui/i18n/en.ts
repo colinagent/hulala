@@ -354,6 +354,7 @@ export const en: MessageTable = {
   'command.compacted': ({ items, tokens }) => `Compacted ${items} history items (~${tokens} tokens)`,
   'tool.in': 'IN',
   'tool.out': 'OUT',
+  'user.moreLines': ({ n }) => `… +${n} ${n === 1 ? 'line' : 'lines'}`,
   'tool.moreLines': ({ n }) => `… +${n} ${n === 1 ? 'line' : 'lines'}`,
   'tool.earlierLines': ({ n }) => `… ${n} ${n === 1 ? 'line' : 'lines'} above`,
   'tool.exit': ({ code }) => `exit ${code}`,

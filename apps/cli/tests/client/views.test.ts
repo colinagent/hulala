@@ -824,6 +824,28 @@ test('a click anywhere on a thought unfolds it', () => {
   expect(transcript.render(80)[0]).toBe('  ✳  Think')
 })
 
+test('a long prompt folds after five rows and unfolds on click or Ctrl-O', () => {
+  const transcript = new Transcript(false, () => ({ cwd: '/work/hulala' }))
+  const text = Array.from({ length: 8 }, (_value, index) => `line ${String(index + 1)}`).join('\n')
+  transcript.setItems([{ kind: 'user', text, time: 0 }])
+  const folded = bare(transcript.render(80))
+  expect(folded.some(line => line.includes('line 5'))).toBe(true)
+  expect(folded.some(line => line.includes('line 6'))).toBe(false)
+  expect(folded.some(line => line.includes('▸ … +3 lines'))).toBe(true)
+
+  // Ctrl-O opens every detail row, the folded prompt included.
+  transcript.toggleExpandAll()
+  const opened = bare(transcript.render(80))
+  expect(opened.some(line => line.includes('line 8'))).toBe(true)
+  expect(opened.some(line => line.includes('… +3 lines'))).toBe(false)
+
+  // A click on the prompt closes just this one, and another opens it again.
+  expect(transcript.handleMouse(clickEvent(1))).toEqual({ handled: true, render: true })
+  expect(bare(transcript.render(80)).some(line => line.includes('line 8'))).toBe(false)
+  expect(transcript.handleMouse(clickEvent(1))).toEqual({ handled: true, render: true })
+  expect(bare(transcript.render(80)).some(line => line.includes('line 8'))).toBe(true)
+})
+
 test('rows that fold nothing ignore the pointer', () => {
   const transcript = new Transcript(false, () => ({ cwd: '/work/hulala' }))
   transcript.setItems([

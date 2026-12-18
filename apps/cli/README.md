@@ -376,6 +376,7 @@ directory and a folded `all` section for the Host's other directories:
 │   侧栏焦点方案    1h  ││                              ││             │
 │   调试 Host 连接   2d  ││                              ││             │
 │ ▸ all                  ││                              ││             │
+│ ⎇ main                 ││                              ││             │
 └────────────────────────┘└──────────────────────────────┘└─────────────┘
 ```
 
@@ -387,6 +388,13 @@ label is the Web client's relative-time bucket (`now`, `5m`, `3h`, `2d`, `4mo`,
 highlight, never a marker glyph, a filled row or a background change; the row
 under the keyboard uses the accent colour, never a filled background. Blank Sessions are hidden
 unless they are the open one.
+
+When the open directory is a Git checkout, the rail's bottom row shows its
+checked-out branch (`⎇ main`), under the folded `all` row. Outside a Git
+repository the row is absent and `all` sits at the bottom as usual. The branch
+is read on the Host, so it names the checkout the Session actually runs in, and
+it refreshes with the Session, on `r`, when the window regains focus, and
+periodically while the rail is visible.
 
 | Key | Behaviour |
 |---|---|

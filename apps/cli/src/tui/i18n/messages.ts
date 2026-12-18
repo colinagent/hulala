@@ -367,6 +367,7 @@ export interface MessageTable {
   'command.compacted': (params: { items: number; tokens: number }) => string
   'tool.in': string
   'tool.out': string
+  'user.moreLines': (params: { n: number }) => string
   'tool.moreLines': (params: { n: number }) => string
   'tool.earlierLines': (params: { n: number }) => string
   'tool.exit': (params: { code: string }) => string

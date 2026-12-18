@@ -152,6 +152,8 @@ export interface RailState {
   /** Session rows the rail can show at once, below the `+ new session` row. */
   readonly pageRows: number
   readonly now: number
+  /** Checked-out Git branch of `cwd`; absent outside a Git checkout. */
+  readonly branch?: string | undefined
   /** Sessions with a pending approval, marked with `!` and kept on the page. */
   readonly pendingInteractions?: ReadonlySet<string> | undefined
 }
@@ -411,9 +413,11 @@ export class SessionRail implements Component {
     const state = this.options.state()
     const rows = this.rowsOf(state)
     const height = Math.max(5, this.options.rows())
-    // The directory, the filter box and the trailing `all` fold are outside the
-    // scroll, so the list keeps whatever is left of the column.
-    const listArea = Math.max(1, height - 3)
+    const branch = state.branch?.trim() ?? ''
+    // The directory, the filter box and the trailing `all` fold (plus the Git
+    // branch row when the directory is a checkout) are outside the scroll, so
+    // the list keeps whatever is left of the column.
+    const listArea = Math.max(1, height - 3 - (branch === '' ? 0 : 1))
     this.clampWindow(rows.length, listArea)
 
     const lines: string[] = []
@@ -430,6 +434,7 @@ export class SessionRail implements Component {
         : this.rowLine(row, styles, width, state, focused && this.offset + index === this.cursor, showCaret))
     }
     lines.push(this.allLine(state, styles, width, focused && this.cursor === rows.length, showCaret))
+    if (branch !== '') lines.push(this.branchLine(branch, styles, width))
     const fitted = lines.slice(0, height)
     // A rail that is painted beside a column keeps its list and its clock, but
     // it is not where the next keystroke goes; faint says so without hiding it.
@@ -580,5 +585,15 @@ export class SessionRail implements Component {
     const label = `${state.allExpanded ? '▾' : '▸'} ${t('rail.all')}`
     if (selected) return selectedRow(padEnd(label, width), styles, caret)
     return padEnd(styles.dim(label), width)
+  }
+
+  /**
+   * The bottom row: the checkout's branch, only when the directory has one.
+   *
+   * It never takes the keyboard cursor; `all` stays the last cursor stop even
+   * while the branch row pushes it up one line.
+   */
+  private branchLine(branch: string, styles: ReturnType<typeof buildStyles>, width: number): string {
+    return padEnd(styles.dim(clip(`⎇ ${branch}`, width)), width)
   }
 }

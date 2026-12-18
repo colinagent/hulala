@@ -139,6 +139,8 @@ interface FakeBackendOptions {
   readonly catalog?: () => Promise<TerminalModelCatalog>
   /** The transport's state source, when a test needs to forge a reconnect. */
   readonly connection?: HostConnection
+  /** The branch the fake Host reports for a Host directory, absent outside Git. */
+  readonly gitBranch?: (cwd: string) => Promise<string | undefined>
 }
 
 function fakeBackend(sessionCwd = '/workspace', options: FakeBackendOptions = {}): FakeBackend {
@@ -315,6 +317,7 @@ function fakeBackend(sessionCwd = '/workspace', options: FakeBackendOptions = {}
     onSessionStatus() { return () => undefined },
     onSessionError() { return () => undefined },
     onSessionList(handler) { sessionList = handler; return () => { sessionList = undefined } },
+    ...(options.gitBranch === undefined ? {} : { gitBranch: options.gitBranch }),
     async close() {},
   }
   return {
@@ -1421,6 +1424,23 @@ test('Ctrl-D moves onto the rail before the first Session has opened', async () 
   await expect(run).resolves.toBe(0)
 })
 
+test('the Session rail shows the open directory Git branch below all', async () => {
+  const seen: string[] = []
+  const fake = fakeBackend('/workspace', {
+    gitBranch: async (cwd) => {
+      seen.push(cwd)
+      return 'feat/rail'
+    },
+  })
+  const tty = startTty(fake)
+  await waitFor(() => plain(tty.painted()).includes('⎇ feat/rail'), 'branch row')
+  expect(seen).toContain('/workspace')
+  const text = plain(tty.painted())
+  expect(text.lastIndexOf('▸ all')).toBeLessThan(text.lastIndexOf('⎇ feat/rail'))
+  tty.input.write('/quit\r')
+  await expect(tty.run).resolves.toBe(0)
+})
+
 test('the rail shows the open directory, its Sessions and a background turn spinner', async () => {
   const fake = fakeBackend()
   const input = Object.assign(new PassThrough(), { isTTY: true, setRawMode: (_mode: boolean): void => undefined, setEncoding: (): void => undefined })
@@ -1434,6 +1454,8 @@ test('the rail shows the open directory, its Sessions and a background turn spin
   expect(plain(text)).toContain('/workspace')
   expect(plain(text)).toContain('search')
   expect(plain(text)).toContain('all')
+  // A backend without a Git route (or a directory outside Git) draws no branch row.
+  expect(plain(text)).not.toContain('⎇')
   // A turn started elsewhere reaches the rail through the Host list event.
   fake.listEvent({
     kind: 'added',

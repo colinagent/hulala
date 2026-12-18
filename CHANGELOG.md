@@ -13,6 +13,18 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.4.11] - 2026-12-18
+
+### Added
+
+- The Session rail shows the open directory's Git branch beneath `all`, and
+  omits the row outside a Git repository.
+
+### Changed
+
+- A long archived user prompt in the conversation folds after five visual
+  lines with a counted hint, and expands or collapses on click or `Ctrl-O`.
+
 ## [0.4.10] - 2026-12-16
 
 ### Changed
