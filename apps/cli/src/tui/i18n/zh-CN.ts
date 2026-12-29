@@ -289,6 +289,7 @@ export const zhCN: MessageTable = {
 
   'status.disconnected': ({ restart }) => `连接已断开 — 正在重连；${restart} 可重开此窗口`,
   'status.update': ({ version }) => `更新 ${version}`,
+  'status.cacheHit': ({ percent }) => `缓存命中 ${percent}%`,
   'status.pendingInteractions': ({ n }) => `${n} 条待处理 · 切过去处理`,
   'status.parkedInteractions': ({ n, key }) => `${n} 条已收起 · ${key} 展开`,
   'status.updateAvailable': ({ version }) => `更新  ${version} 可用；/update 安装并重启`,

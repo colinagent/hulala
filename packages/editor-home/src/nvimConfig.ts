@@ -21,6 +21,7 @@
  *
  * @module @hulala/editor-home/nvimConfig
  */
+import { IMAGE_PREVIEW_LUA } from './imagePreview.js'
 
 /**
  * Lua source of the user's `init.lua`.
@@ -202,6 +203,9 @@ local highlights = {
   GitSignsAdd = { fg = theme_value("added", fg) },
   GitSignsChange = { fg = theme_value("changed", fg) },
   GitSignsDelete = { fg = theme_value("removed", fg) },
+  -- Marker rows the client swaps for a Markdown image preview: invisible if the
+  -- client is between frames, and never part of the document.
+  HulalaImageMarker = { fg = bg, bg = bg },
 }
 for group, spec in pairs(highlights) do
   vim.api.nvim_set_hl(0, group, spec)
@@ -285,6 +289,31 @@ vim.api.nvim_set_hl(0, "@markup.strong.markdown_inline", strong)
 vim.api.nvim_set_hl(0, "HulalaTree", { fg = fg, bg = theme_value("pmenu", bg) })
 vim.api.nvim_set_hl(0, "HulalaTreeCurrent", { fg = theme_value("highlight", fg), bold = true })
 vim.api.nvim_set_hl(0, "HulalaTreeCursor", { fg = theme_value("highlight", fg) })
+-- Snacks points the list's cursor line at this group, so it has to be ink and
+-- nothing else: its own default links it to Visual, and a filled row inside the
+-- tree would split the panel into two surfaces.
+vim.api.nvim_set_hl(0, "SnacksPickerListCursorLine", { fg = theme_value("highlight", fg) })
+
+-- The tree's own inks never fall through to the editor's NonText. Snacks colours
+-- a row's name by its git status and paints dotfiles, paths beside a filename and
+-- the result counter with NonText; in this theme NonText is the 18% border ink
+-- made for invisible fill characters, so every untracked file and every dotfile
+-- disappears into the panel. Each status keeps the palette's meaning and stays
+-- readable on the tree surface, and ordinary names keep the foreground ink.
+vim.api.nvim_set_hl(0, "SnacksPickerPathHidden", { fg = fg })
+vim.api.nvim_set_hl(0, "SnacksPickerPathIgnored", { fg = theme_value("comment", fg) })
+vim.api.nvim_set_hl(0, "SnacksPickerDir", { fg = theme_value("comment", fg) })
+vim.api.nvim_set_hl(0, "SnacksPickerTotals", { fg = theme_value("comment", fg) })
+vim.api.nvim_set_hl(0, "SnacksPickerGitStatusUntracked", { fg = fg })
+vim.api.nvim_set_hl(0, "SnacksPickerGitStatusIgnored", { fg = theme_value("comment", fg) })
+vim.api.nvim_set_hl(0, "SnacksPickerGitStatusModified", { fg = theme_value("warn", fg) })
+vim.api.nvim_set_hl(0, "SnacksPickerGitStatusAdded", { fg = theme_value("added", fg) })
+vim.api.nvim_set_hl(0, "SnacksPickerGitStatusDeleted", { fg = theme_value("removed", fg) })
+vim.api.nvim_set_hl(0, "SnacksPickerGitStatusRenamed", { fg = theme_value("special", fg) })
+vim.api.nvim_set_hl(0, "SnacksPickerGitStatusCopied", { fg = theme_value("special", fg) })
+vim.api.nvim_set_hl(0, "SnacksPickerGitStatusStaged", { fg = theme_value("hint", fg) })
+vim.api.nvim_set_hl(0, "SnacksPickerGitStatusUnmerged", { fg = theme_value("error", fg) })
+vim.api.nvim_set_hl(0, "SnacksPickerGitStatus", { fg = theme_value("special", fg) })
 
 -- The box, the list, the search field and a picker's preview are separate
 -- windows with separate backgrounds by default. They are one panel here, so
@@ -792,6 +821,36 @@ local function markdown_render()
   end, { desc = "Markdown render" })
 end
 markdown_render()
+
+-- Neovim's own markdown_inline query conceals image syntax behind the alt text,
+-- which is empty for a note's embedded pictures, so a link nobody is drawing
+-- reads as a blank row. The editor's image preview owns that conceal instead: it
+-- hides a standalone link only while it paints the picture, and otherwise keeps
+-- the Markdown source. Drop just that pattern from the runtime query, leaving
+-- every other highlight rule (and any user query files) alone.
+local function keep_markdown_image_source()
+  local files = vim.api.nvim_get_runtime_file("queries/markdown_inline/highlights.scm", true)
+  if #files == 0 then return end
+  local texts = {}
+  local removed = false
+  for _, file in ipairs(files) do
+    local ok, lines = pcall(vim.fn.readfile, file)
+    if ok then
+      local patched, count = table.concat(lines, "\\n"):gsub(
+        '%(image%s*%[.-%]%s*@markup%.link%s*%(%#set!%s*conceal%s*""%)%)',
+        ""
+      )
+      if count > 0 then removed = true end
+      texts[#texts + 1] = patched
+    end
+  end
+  if removed then
+    pcall(vim.treesitter.query.set, "markdown_inline", "highlights", table.concat(texts, "\\n"))
+  end
+end
+keep_markdown_image_source()
+
+${IMAGE_PREVIEW_LUA}
 
 -- Vendored snacks.nvim: the file tree and fuzzy pickers.
 local snacks_dir = vim.env.HULALA_NVIM_SNACKS

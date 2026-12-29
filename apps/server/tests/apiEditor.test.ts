@@ -25,6 +25,52 @@ test('an absolute existing directory opens', () => {
   })
 })
 
+test('the image capability is a boolean carried to the editor environment', () => {
+  expect(parseEditorOpen({ kind: 'open', cwd, cols: 100, rows: 30, theme, images: true })).toEqual({
+    kind: 'open',
+    cwd,
+    cols: 100,
+    rows: 30,
+    theme: theme as never,
+    images: true,
+  })
+  expect(parseEditorOpen({ kind: 'open', cwd, cols: 100, rows: 30, theme, images: false })?.images).toBe(false)
+  expect(parseEditorOpen({ kind: 'open', cwd, cols: 100, rows: 30, theme, images: 'yes' })).toBeUndefined()
+})
+
+test('a client that paints images starts Neovim with the preview watcher enabled', async () => {
+  const { serveOne } = await import('../src/plugins/apiEditor.ts')
+  const child = Object.assign(new EventEmitter(), {
+    pid: 1,
+    exitCode: null,
+    killed: false,
+    stdin: { write: () => undefined },
+    stdout: new EventEmitter(),
+    stderr: new EventEmitter(),
+    kill: () => { child.killed = true },
+  })
+  const environments: NodeJS.ProcessEnv[] = []
+  const socket = fakeSocket()
+  serveOne({
+    socket: socket as never,
+    home: {
+      dataRoot: mkdtempSync(join(tmpdir(), 'hulala-home-')),
+      dataHome: mkdtempSync(join(tmpdir(), 'hulala-data-')),
+    } as never,
+    live: new Map() as never,
+    graceMs: 5,
+    prepareEditor: () => ({ command: 'nvim', environment: {} }),
+    spawnEditor: ({ environment }) => {
+      environments.push(environment)
+      return child as never
+    },
+  })
+  socket.emit('message', Buffer.from(JSON.stringify({ kind: 'open', cwd, cols: 80, rows: 24, theme, images: true })))
+  expect(environments[0]?.HULALA_NVIM_IMAGES).toBe('1')
+  expect(socket.sent[0]).toEqual({ kind: 'ready', command: 'nvim' })
+  socket.close()
+})
+
 test('a relative path is refused, because the Host has no client directory', () => {
   expect(parseEditorOpen({ kind: 'open', cwd: 'workspace', cols: 100, rows: 30, theme })).toBeUndefined()
 })

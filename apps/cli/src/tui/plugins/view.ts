@@ -101,6 +101,7 @@ export function apply(ctx: Context, config: ViewPluginConfig): void {
     return {
       ...(session.model === undefined ? {} : { model: session.model }),
       ...(session.thinkingLevel === undefined ? {} : { thinkingLevel: session.thinkingLevel }),
+      ...(session.branch === undefined ? {} : { branch: session.branch }),
       metrics: reducer.metrics,
       disconnected: session.disconnected,
       ...(waiting > 0 ? { pendingInteractions: waiting } : {}),

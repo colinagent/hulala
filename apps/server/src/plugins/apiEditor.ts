@@ -51,6 +51,8 @@ interface EditorOpen {
   readonly cols: number
   readonly rows: number
   readonly theme: EditorTheme
+  /** Whether the client can paint inline image previews (Kitty or iTerm2). */
+  readonly images?: boolean
 }
 
 /**
@@ -71,13 +73,22 @@ export function parseEditorOpen(value: unknown): EditorOpen | undefined {
   if (typeof cwd !== 'string' || !isAbsolute(cwd)) return undefined
   if (typeof cols !== 'number' || !Number.isInteger(cols) || cols < 1 || cols > MAX_COLS) return undefined
   if (typeof rows !== 'number' || !Number.isInteger(rows) || rows < 1 || rows > MAX_ROWS) return undefined
+  if (record.images !== undefined && typeof record.images !== 'boolean') return undefined
   if (theme === null || typeof theme !== 'object') return undefined
   try {
     if (!statSync(cwd).isDirectory()) return undefined
   } catch {
     return undefined
   }
-  return { kind: 'open', ...(id === undefined ? {} : { id }), cwd, cols, rows, theme: theme as EditorTheme }
+  return {
+    kind: 'open',
+    ...(id === undefined ? {} : { id }),
+    cwd,
+    cols,
+    rows,
+    theme: theme as EditorTheme,
+    ...(typeof record.images === 'boolean' ? { images: record.images } : {}),
+  }
 }
 
 /** Write one JSON control frame. */
@@ -294,7 +305,12 @@ export function serveOne(options: {
       const prepared = prepare(open, treeFile)
       // The tree boundary is a fact only Neovim has, so it reports it into this
       // file and the Host forwards it; the client never touches the Host's disk.
-      const environment = { ...process.env, ...prepared.environment, HULALA_NVIM_TREE_FILE: treeFile }
+      const environment = {
+        ...process.env,
+        ...prepared.environment,
+        HULALA_NVIM_TREE_FILE: treeFile,
+        ...(open.images === true ? { HULALA_NVIM_IMAGES: '1' } : {}),
+      }
       const started = spawnEditor({ command: prepared.command, cwd: open.cwd, environment })
       const minted: EditorCamp = { id, treeFile, command: prepared.command, child: started }
       live.set(id, minted)

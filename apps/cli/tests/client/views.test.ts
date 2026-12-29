@@ -33,7 +33,7 @@ test('StatusBar never carries the version', () => {
   }), false, () => NO_HINT)
   const line = bar.render(80)[0] ?? ''
   expect(line).not.toContain('hulala v')
-  expect(line.trimEnd().endsWith('chat')).toBe(true)
+  expect(line).toContain('chat')
   expect(visibleWidth(line)).toBe(79)
 })
 
@@ -44,9 +44,10 @@ test('StatusBar never writes the terminal\'s last cell', () => {
   // `…` or `—` as two columns can then only cost that cell, never a shift.
   for (const width of [8, 9, 12, 24, 40, 60, 80, 100, 200]) {
     const bar = new StatusBar(() => ({
+      branch: 'feature/session-rail',
       model: { provider: 'deepseek-official', model: 'deepseek-flash' },
       thinkingLevel: 'max',
-      metrics: { decodeTokens: 80, decodeMs: 1000, totalTokens: 480 },
+      metrics: { decodeTokens: 80, decodeMs: 1000, totalTokens: 480, promptTokens: 1000, cacheReadTokens: 999 },
       disconnected: false,
       update: '0.1.9',
     }), false, () => NO_HINT)
@@ -63,7 +64,7 @@ test('StatusBar names the thinking level next to the model', () => {
     disconnected: false,
   }), false, () => NO_HINT)
   const line = bar.render(100)[0] ?? ''
-  expect(line.trimEnd().endsWith('deepseek-flash • max')).toBe(true)
+  expect(line).toContain('deepseek-flash • max')
   expect(visibleWidth(line)).toBe(99)
 })
 
@@ -84,30 +85,41 @@ test('StatusBar keeps the level visible when the row is too narrow for it', () =
   expect(visibleWidth(line)).toBe(17)
 })
 
-test('StatusBar centres the readings between the hint and the model', () => {
+test('StatusBar puts the branch on the left, readings and model in the centre, hint on the right', () => {
   const bar = new StatusBar(() => ({
-    model: { provider: 'deepseek', model: 'chat' },
-    metrics: { decodeTokens: 80, decodeMs: 1000, totalTokens: 480 },
+    branch: 'main',
+    model: { provider: 'deepseek', model: 'deepseek-flash' },
+    thinkingLevel: 'max',
+    metrics: {
+      contextTokens: 142_000,
+      contextLimit: 1_000_000,
+      decodeTokens: 229,
+      decodeMs: 1000,
+      totalTokens: 1_500_000,
+      promptTokens: 1000,
+      cacheReadTokens: 980,
+    },
     disconnected: false,
   }), false, () => NO_HINT)
-  const line = bar.render(100)[0] ?? ''
-  const at = line.indexOf('80 tok/s')
-  expect(at).toBeGreaterThan(20)
-  // The band is one row across the frame: the reading sits mid-terminal, not
-  // under a column and not at the left edge.
-  expect(Math.abs(at + '80 tok/s · 480 tok'.length / 2 - 50)).toBeLessThan(4)
+  const line = bar.render(160)[0] ?? ''
+  expect(line.startsWith(' ⎇ main')).toBe(true)
+  const reading = '14.2%/1.0M · 229 tok/s · 1.5M tok · cache hit 98% · deepseek-flash • max'
+  const at = line.indexOf(reading)
+  expect(at).toBeGreaterThan(10)
+  // The band is one row across the frame: the reading crosses the middle.
+  expect(Math.abs(at + reading.length / 2 - 80)).toBeLessThan(4)
+  expect(line.trimEnd().endsWith('Ctrl-G — show or hide the Session rail')).toBe(true)
   expect(line).not.toContain('~/')
-  expect(line.trimEnd().endsWith('chat')).toBe(true)
-  expect(visibleWidth(line)).toBe(99)
+  expect(visibleWidth(line)).toBe(159)
 })
 
-test('StatusBar puts the rotating hint in the left slot', () => {
+test('StatusBar puts the rotating hint in the right slot', () => {
   const bar = new StatusBar(() => ({
     metrics: emptyMetrics(),
     disconnected: false,
   }), false, () => NO_HINT)
   const line = bar.render(100)[0] ?? ''
-  expect(line.startsWith(' Ctrl-G — show or hide the Session rail')).toBe(true)
+  expect(line.trimEnd().endsWith('Ctrl-G — show or hide the Session rail')).toBe(true)
 })
 
 test('StatusBar paints the whole row as one band', () => {
@@ -130,24 +142,30 @@ test('StatusBar keeps the update hint after a reading arrives', () => {
     metrics: { decodeTokens: 80, decodeMs: 1000, totalTokens: 480 },
     disconnected: false,
     update: '0.1.9',
-  }), false)
-  const line = bar.render(80)[0] ?? ''
+  }), false, () => NO_HINT)
+  const line = bar.render(120)[0] ?? ''
   expect(line).toContain('update 0.1.9')
-  expect(line.trimEnd().endsWith('chat')).toBe(true)
-  expect(visibleWidth(line)).toBe(79)
+  expect(line).toContain('chat')
+  expect(visibleWidth(line)).toBe(119)
 })
 
-test('StatusBar shows the context percentage over the window', () => {
+test('StatusBar shows the context percentage over the window in the centre slot', () => {
   const bar = new StatusBar(() => ({
     metrics: { contextTokens: 142_000, contextLimit: 1_000_000 },
     disconnected: false,
-  }), false)
-  const line = bar.render(80)[0] ?? ''
+  }), false, () => NO_HINT)
+  const line = bar.render(160)[0] ?? ''
   expect(line).toContain('14.2%/1.0M')
-  // Centred: the reading starts left of the middle and crosses it.
   const at = line.indexOf('14.2%/1.0M')
-  expect(at).toBeLessThan(40)
-  expect(at + '14.2%/1.0M'.length).toBeGreaterThan(40)
+  expect(Math.abs(at + '14.2%/1.0M'.length / 2 - 80)).toBeLessThan(4)
+})
+
+test('StatusBar drops cache hit until the Host reports prompt tokens', () => {
+  const bar = new StatusBar(() => ({
+    metrics: { totalTokens: 480 },
+    disconnected: false,
+  }), false, () => NO_HINT)
+  expect(bar.render(120)[0] ?? '').not.toContain('cache hit')
 })
 
 test('StatusBar shows disconnected state on the left', () => {

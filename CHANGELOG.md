@@ -13,6 +13,34 @@ that version has no section. Releases before 0.2.30 are not recorded.
 
 ## [Unreleased]
 
+## [0.4.12] - 2026-12-29
+
+### Added
+
+- Local Markdown image links in the editor column render the picture inline on
+  terminals with Kitty or iTerm2 graphics: `Ctrl-V` in a note saves the clipboard
+  image under `assets/`, inserts `![](assets/…png)` and shows the image beneath
+  it. A standalone image line is concealed while rendered and returns to its
+  source under the cursor or in insert mode; terminals without a graphics
+  protocol keep the plain Markdown source.
+
+### Changed
+
+- The footer now puts the open directory's Git branch on the left, the context,
+  speed, token and cache-hit readings with the model and its thinking level in
+  the middle, and the rotating usage hint on the right. The branch left the
+  Session rail, and the footer gained the whole-log cache-hit share.
+- Updated the embedded DeepSeek Harness to 0.4.0-rc.1, including Cordis 4.3.0,
+  with matching releases of the bundled directory-scoped MCP bridge
+  (`@colinagent/dsh-mcp` 0.2.2) and chat bot (`@colinagent/hulala-bot` 0.3.28).
+
+### Fixed
+
+- The editor's file tree no longer paints untracked files, dotfiles, picker
+  paths and the result counter in the editor's near-invisible border ink: the
+  panel gives git statuses and its own text readable colours, and marks the row
+  under the keyboard with ink instead of a filled band.
+
 ## [0.4.11] - 2026-12-18
 
 ### Added

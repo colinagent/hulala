@@ -157,7 +157,7 @@ function withoutNode(state: string, name: string): { stdout: string, stderr: str
     stderr: 'pipe',
     env: { PATH: bin, HOME: state, XDG_DATA_HOME: state, HULALA_HOME: state, HULALA_BIN: join(state, 'commands') },
   })
-  return { stdout: child.stdout.toString(), stderr: child.stderr.toString(), exitCode: child.exitCode }
+  return { stdout: child.stdout.toString(), stderr: child.stderr.toString(), exitCode: child.exitCode ?? -1 }
 }
 
 test('the installer finds the machine proxy and known Node.js mirrors', () => {

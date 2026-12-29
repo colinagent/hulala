@@ -252,6 +252,33 @@ export function tokensPerSecond(metrics: TerminalMetrics): number | undefined {
   return (tokens / milliseconds) * 1_000
 }
 
+/** Trim a percentage to at most two decimals, dropping trailing zeroes. */
+function trimPercent(value: number): string {
+  return value.toFixed(2).replace(/\.?0+$/u, '')
+}
+
+/**
+ * Display-ready cache-hit share of prompt-side input over the whole durable log.
+ *
+ * The denominator is the three disjoint prompt buckets — uncached input, cache
+ * reads and cache writes — matching DSH's stats pill. A partial hit never
+ * rounds up to 100%: once ordinary one-decimal rounding reaches 100, the share
+ * is truncated to two decimals instead, so a near-full hit stays visibly below
+ * full.
+ * @param metrics - the Host's whole-log token readings.
+ * @returns percentage text, or undefined when the Host has reported no input.
+ */
+export function cacheHitPercent(metrics: TerminalMetrics): string | undefined {
+  const cacheRead = metrics.cacheReadTokens
+  const prompt = metrics.promptTokens
+  if (cacheRead === undefined || prompt === undefined || prompt <= 0) return undefined
+  if (cacheRead >= prompt) return '100'
+  const percent = (cacheRead / prompt) * 100
+  const rounded = Math.round(percent * 10) / 10
+  if (rounded < 100) return trimPercent(rounded)
+  return trimPercent(Math.floor(percent * 100) / 100)
+}
+
 interface ToolTracking {
   index: number
   startedAt: number
@@ -326,9 +353,14 @@ export class ViewModelReducer {
     this.metrics = { ...this.metrics, decodeTokens: stats.decodeTokens, decodeMs: stats.decodeMs }
   }
 
-  /** Record the whole-log token total from the Host's `tokenUsage` projection. */
+  /** Record the whole-log token total and cache share from the Host's `tokenUsage` projection. */
   setTokenUsage(usage: TerminalTokenUsage): void {
-    this.metrics = { ...this.metrics, totalTokens: usageTotal(usage) }
+    this.metrics = {
+      ...this.metrics,
+      totalTokens: usageTotal(usage),
+      promptTokens: usage.uncachedInputTokens + usage.cacheReadTokens + usage.cacheWriteTokens,
+      cacheReadTokens: usage.cacheReadTokens,
+    }
   }
 
   /** Replace both pending lists from the Host's `inbox` projection. */

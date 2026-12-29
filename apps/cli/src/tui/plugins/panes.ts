@@ -19,7 +19,7 @@
  */
 import { statSync } from 'node:fs'
 import type { Context } from '@deepseek-ai/cordis'
-import type { Component } from '@earendil-works/pi-tui'
+import { getCapabilities, type Component } from '@earendil-works/pi-tui'
 import type { PtyModule } from '../editor/pty.js'
 import { loadNodePty } from '../editor/pty.js'
 import { hostPty } from '../editor/hostPty.js'
@@ -556,6 +556,15 @@ export function apply(ctx: Context, config: PanesPluginConfig): void {
       const channel = hostEditor.connect()
       const cols = columns('editor')
       const height = rows()
+      // Inline Markdown images need both sides: the terminal has to paint a
+      // graphics placement, and the Host has to read the file Neovim resolved.
+      // Without either, Neovim keeps the source and never reserves image rows.
+      const owner = sessionId()
+      const readBytes = backend.workspaceFiles?.readBytes
+      const images = getCapabilities().images !== null && owner !== undefined && readBytes !== undefined
+      const readImage = images && owner !== undefined && readBytes !== undefined
+        ? (path: string): Promise<Uint8Array> => readBytes.call(backend.workspaceFiles, owner, path)
+        : undefined
       // The mode drives the input source, and it arrives with the grid, so the
       // view is captured rather than looked up: a mode event can land before
       // this function returns.
@@ -567,6 +576,7 @@ export function apply(ctx: Context, config: PanesPluginConfig): void {
         cols,
         rows: height,
         color: config.color,
+        ...(readImage === undefined ? {} : { readImage }),
         onScreen: () => { if (visibleKind === 'editor') render.request() },
         onExit: (exitCode) => {
           config.debug(`paneExit kind=editor code=${exitCode}`)
@@ -592,7 +602,7 @@ export function apply(ctx: Context, config: PanesPluginConfig): void {
       runtime.view.imePolicy = modeReadsText(session.currentMode()) ? 'text' : 'command'
       // The id is what lets a reconnect reach the editor the Host kept instead of
       // starting one that has none of the user's buffers.
-      void channel.open({ id: crypto.randomUUID(), cwd, cols, rows: height, theme: nvim.theme })
+      void channel.open({ id: crypto.randomUUID(), cwd, cols, rows: height, theme: nvim.theme, images })
         .catch((caught: unknown) => {
           drop('editor')
           unavailable('editor', caught instanceof Error ? caught.message : String(caught))

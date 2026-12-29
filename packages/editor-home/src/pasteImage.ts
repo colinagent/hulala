@@ -94,6 +94,10 @@ local ok, err = pcall(function()
   local row, col = unpack(vim.api.nvim_win_get_cursor(win))
   vim.api.nvim_buf_set_text(buf, row - 1, col, row - 1, col, { insertion })
   vim.api.nvim_win_set_cursor(win, { row, col + #insertion })
+  -- An RPC buffer edit does not fire TextChangedI: ask the preview watcher to
+  -- look now instead of waiting for the next keystroke.
+  local refresh = rawget(_G, "HulalaImagePreviewChanged")
+  if type(refresh) == "function" then pcall(refresh, buf) end
   return path
 end)
 if not ok then

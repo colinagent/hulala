@@ -89,6 +89,8 @@ interface FakeBackend {
   followed: string[]
   /** Attachment ids the client asked the fake Host to read, in call order. */
   readImages: string[]
+  /** Workspace-relative image paths the editor asked the fake Host to read. */
+  readBytes: string[]
   /** Presets the client asked the Host to apply to a Session, in request order. */
   permissions: string[]
   /** Presets the client asked the Host to store as the new-Session default. */
@@ -141,6 +143,8 @@ interface FakeBackendOptions {
   readonly connection?: HostConnection
   /** The branch the fake Host reports for a Host directory, absent outside Git. */
   readonly gitBranch?: (cwd: string) => Promise<string | undefined>
+  /** Serve workspace byte reads, for image preview tests. */
+  readonly readBytes?: (path: string) => Uint8Array
 }
 
 function fakeBackend(sessionCwd = '/workspace', options: FakeBackendOptions = {}): FakeBackend {
@@ -168,6 +172,7 @@ function fakeBackend(sessionCwd = '/workspace', options: FakeBackendOptions = {}
   } | undefined
   const hostCommands: string[] = []
   const readImages: string[] = []
+  const readBytesRequests: string[] = []
   let listSessionsCalls = 0
   let approval: ((request: TerminalApproval) => Promise<TerminalApprovalDecision>) | undefined
   let question: ((request: TerminalQuestionRequest) => Promise<TerminalQuestionDecision>) | undefined
@@ -289,6 +294,17 @@ function fakeBackend(sessionCwd = '/workspace', options: FakeBackendOptions = {}
         ? JPEG_BYTES
         : Uint8Array.from(Buffer.from(LOGO_PNG_BASE64, 'base64'))
     },
+    ...(options.readBytes === undefined ? {} : {
+      workspaceFiles: {
+        async stat() { throw new Error('not used') },
+        async list() { return { path: '', entries: [], truncated: false } },
+        async read() { throw new Error('not used') },
+        async readBytes(_sessionId: string, path: string) {
+          readBytesRequests.push(path)
+          return options.readBytes!(path)
+        },
+      },
+    }),
     onApproval(handler) { approval = handler; return () => { approval = undefined } },
     onQuestion(handler) { question = handler; return () => { question = undefined } },
     async answerQuestion(sessionId, callId, answer) {
@@ -335,6 +351,7 @@ function fakeBackend(sessionCwd = '/workspace', options: FakeBackendOptions = {}
     created,
     followed,
     readImages,
+    readBytes: readBytesRequests,
     permissions,
     permissionDefaults,
     permissionSessions,
@@ -906,6 +923,43 @@ test('Ctrl-V in the editor sends a clipboard image to the Host and leaves other 
   await expect(tty.run).resolves.toBe(0)
 })
 
+test('the editor column draws a local Markdown image once the Host returns its bytes', async () => {
+  setCapabilities({ images: 'kitty', trueColor: true, hyperlinks: false })
+  const home = mkdtempSync(join(tmpdir(), 'hulala-editor-image-preview-'))
+  // A PNG header with real dimensions: pi-tui sizes the placement from it.
+  const png = Buffer.alloc(33)
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png, 0)
+  png.writeUInt32BE(13, 8)
+  Buffer.from('IHDR').copy(png, 12)
+  png.writeUInt32BE(80, 16)
+  png.writeUInt32BE(40, 20)
+  png[24] = 8
+  png[25] = 6
+  const fake = fakeBackend(home, { readBytes: () => new Uint8Array(png) })
+  const editor = fakeEditor({ clean: true })
+  const tty = startPtyTty(home, fake, { editor })
+  await waitFor(() => tty.painted().includes('history answer'), 'transcript')
+  tty.input.write(CTRL_G)
+  await waitFor(() => editor.spawned(), 'editor column')
+  expect(editor.imagesRequested()).toBe(true)
+
+  const cells = (text: string): Msgpack[][] => Array.from(text, character => [character, 0])
+  editor.emit('grid_line', 1, 0, 0, cells('hello'), false)
+  editor.emit('grid_line', 1, 1, 0, cells('HULALA_IMAGE:1:0'), false)
+  editor.emit('grid_line', 1, 2, 0, cells('HULALA_IMAGE:1:1'), false)
+  editor.notify('hulala_images', {
+    buf: 1,
+    images: [{ id: 1, path: '/workspace/assets/shot.png', rows: 2, cols: 8, label: '![](assets/shot.png)' }],
+  })
+  await waitFor(() => fake.readBytes.includes('/workspace/assets/shot.png'), 'the Host image read')
+  await waitFor(() => tty.painted().includes('\u001b_G'), 'the image placement in the frame')
+  const frame = tty.painted()
+  expect(frame).not.toContain('HULALA_IMAGE')
+
+  tty.input.write('\u0011') // Ctrl-Q quits; Neovim is clean
+  await expect(tty.run).resolves.toBe(0)
+})
+
 test('Ctrl-S stays Neovim’s own key, and Ctrl-D still takes the rail', async () => {
   const home = mkdtempSync(join(tmpdir(), 'hulala-ctrl-s-'))
   const fake = fakeBackend(home)
@@ -1424,7 +1478,7 @@ test('Ctrl-D moves onto the rail before the first Session has opened', async () 
   await expect(run).resolves.toBe(0)
 })
 
-test('the Session rail shows the open directory Git branch below all', async () => {
+test('the status bar shows the open directory Git branch', async () => {
   const seen: string[] = []
   const fake = fakeBackend('/workspace', {
     gitBranch: async (cwd) => {
@@ -1433,10 +1487,8 @@ test('the Session rail shows the open directory Git branch below all', async () 
     },
   })
   const tty = startTty(fake)
-  await waitFor(() => plain(tty.painted()).includes('⎇ feat/rail'), 'branch row')
+  await waitFor(() => plain(tty.painted()).includes('⎇ feat/rail'), 'branch in status bar')
   expect(seen).toContain('/workspace')
-  const text = plain(tty.painted())
-  expect(text.lastIndexOf('▸ all')).toBeLessThan(text.lastIndexOf('⎇ feat/rail'))
   tty.input.write('/quit\r')
   await expect(tty.run).resolves.toBe(0)
 })
@@ -1454,7 +1506,7 @@ test('the rail shows the open directory, its Sessions and a background turn spin
   expect(plain(text)).toContain('/workspace')
   expect(plain(text)).toContain('search')
   expect(plain(text)).toContain('all')
-  // A backend without a Git route (or a directory outside Git) draws no branch row.
+  // A backend without a Git route (or a directory outside Git) draws no branch.
   expect(plain(text)).not.toContain('⎇')
   // A turn started elsewhere reaches the rail through the Host list event.
   fake.listEvent({
@@ -3040,6 +3092,10 @@ function fakeEditor(options: { clean: boolean; exitDelayMs?: number; anyCwd?: bo
   width(): number | undefined
   /** Send one Neovim UI event group, e.g. a mode change that asks for a bar caret. */
   emit(...group: [string, ...unknown[]]): void
+  /** Send one custom RPC notification, as `vim.rpcnotify` does. */
+  notify(method: string, payload: unknown): void
+  /** Whether the open request told the Host the client can paint images. */
+  imagesRequested(): boolean | undefined
   /** Report that Neovim is gone, as the Host's exit frame would. */
   emitExit(code: number): void
 } {
@@ -3049,6 +3105,7 @@ function fakeEditor(options: { clean: boolean; exitDelayMs?: number; anyCwd?: bo
   let spawned = false
   let saves = 0
   let cols: number | undefined
+  let images: boolean | undefined
   let deliver: ((chunk: Uint8Array) => void) | undefined
   let exited: ((event: { code: number | null }) => void) | undefined
   let closed = false
@@ -3070,6 +3127,7 @@ function fakeEditor(options: { clean: boolean; exitDelayMs?: number; anyCwd?: bo
       if (options.anyCwd !== true && !existsSync(request.cwd)) throw new Error(`not a directory: ${request.cwd}`)
       spawned = true
       cols = request.cols
+      images = request.images
       return undefined
     },
     onData(handler) { deliver = handler },
@@ -3109,6 +3167,8 @@ function fakeEditor(options: { clean: boolean; exitDelayMs?: number; anyCwd?: bo
     saves: () => saves,
     width: () => cols,
     emit: sendEvent,
+    notify: (method, payload) => { deliver?.(encodeMsgpack([2, method, [payload as Msgpack]])) },
+    imagesRequested: () => images,
     emitExit: exit,
   }
 }

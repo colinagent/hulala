@@ -60,7 +60,9 @@ a file opens it beside the tree in the same column.
   editor column, `Ctrl-V` on a clipboard image saves it beside the current note
   (`assets/`, named `%Y%m%d-%H%M%S`) and inserts `![](assets/…png)` at the
   cursor; `g:hulala_paste_image_dir` and `g:hulala_paste_image_name` override
-  the folder and the strftime name template.
+  the folder and the strftime name template. On a terminal with Kitty or iTerm2
+  graphics, the editor draws the image inline under the link, and a standalone
+  link's source is concealed while the picture is shown.
 - **The Harness surfaces, not a copy** — streaming output, approvals, questions,
   model selection, cancellation, `/connect`, `/api` and `/api/remote.mux`.
 - **Plugins are DSH plugins** — a bundle installed into the Host profile with
@@ -264,9 +266,10 @@ way to quit always stays bound.
 `/help` prints the same list inside the client, which is the version to trust if
 a key is swallowed by your terminal or input method.
 
-The footer is one band across the bottom: a rotating usage hint on the left, the
-context and token readings in the middle, and the model with its thinking level
-on the right, and the working directory at the top of the Session rail.
+The footer is one band across the bottom: the checked-out Git branch on the left
+when the directory is a repository, the context, speed, token and cache-hit
+readings with the model and its thinking level in the middle, and the rotating
+usage hint on the right; the working directory is at the top of the Session rail.
 
 ## Clients
 

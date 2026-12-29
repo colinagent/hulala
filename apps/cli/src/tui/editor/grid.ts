@@ -139,8 +139,11 @@ export class Grid {
    *
    * `cells` is `[text(, hl_id, repeat)]`, where a missing `hl_id` inherits the
    * last one **within this call** (it is always sent for the first cell), and
-   * `repeat` includes the first copy. A double-width character's right half is
-   * the empty string, and never repeated.
+   * `repeat` is the number of copies, including the first one: a repeat of 0
+   * writes no cell at all (Neovim ends a partial line update with such a cell,
+   * and treating it as one copy blanks the first column past the update). A
+   * double-width character's right half is the empty string, and never
+   * repeated.
    * @param row - the row to redraw.
    * @param col - the first column to redraw.
    * @param cells - the cell groups, as Nvim sends them.
@@ -157,7 +160,7 @@ export class Grid {
       const own = typeof cell[1] === 'number' ? cell[1] : undefined
       if (own !== undefined) hl = own
       const rawRepeat = typeof cell[2] === 'number' ? cell[2] : 1
-      const repeat = Math.max(1, Math.trunc(rawRepeat))
+      const repeat = Math.max(0, Math.trunc(rawRepeat))
       for (let index = 0; index < repeat; index += 1) {
         const slot = target.cells[at]
         if (slot !== undefined) {

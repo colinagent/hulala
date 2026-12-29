@@ -26,6 +26,8 @@ export interface EditorOpenRequest {
   readonly rows: number
   /** Colours the client's terminal actually shows. */
   readonly theme: unknown
+  /** Whether the client can paint inline Markdown image previews. */
+  readonly images?: boolean
 }
 
 /** The editor channel the column drives. */

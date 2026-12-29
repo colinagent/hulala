@@ -29,6 +29,19 @@ test('repeat copies the cell text, not blanks', () => {
   expect(grid.cell(0, 10)?.hl).toBe(3)
 })
 
+test('a repeat of zero writes no cell', () => {
+  // Neovim closes a partial line update with `[" ", hl, 0]`; reading it as one
+  // copy paints a blank over the first cell after the update. That is how a
+  // rendered heading lost its first `#` when the line number was repainted.
+  const grid = new Grid(12, 1)
+  grid.line(0, 0, [
+    [' '], [' '], ['1'], [' '],
+    ['#'], ['#'], [' '], ['策'], [''], ['略'], [''], [' '],
+  ])
+  grid.line(0, 0, [[' ', 4, 2], ['1', 4], [' ', 4], [' ', 0, 0]])
+  expect(grid.text(0)).toBe('  1 ## 策略 ')
+})
+
 test('a missing hl_id inherits the last one in the call', () => {
   const grid = new Grid(4, 1)
   grid.line(0, 0, [['a', 7], ['b'], ['c', 9], ['d']])

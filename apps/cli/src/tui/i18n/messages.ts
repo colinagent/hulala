@@ -300,6 +300,7 @@ export interface MessageTable {
 
   'status.disconnected': (params: { restart: string }) => string
   'status.update': (params: { version: string }) => string
+  'status.cacheHit': (params: { percent: string }) => string
   'status.pendingInteractions': (params: { n: number }) => string
   'status.parkedInteractions': (params: { n: number; key: string }) => string
   'status.updateAvailable': (params: { version: string }) => string

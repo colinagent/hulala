@@ -376,7 +376,6 @@ directory and a folded `all` section for the Host's other directories:
 │   侧栏焦点方案    1h  ││                              ││             │
 │   调试 Host 连接   2d  ││                              ││             │
 │ ▸ all                  ││                              ││             │
-│ ⎇ main                 ││                              ││             │
 └────────────────────────┘└──────────────────────────────┘└─────────────┘
 ```
 
@@ -389,12 +388,12 @@ highlight, never a marker glyph, a filled row or a background change; the row
 under the keyboard uses the accent colour, never a filled background. Blank Sessions are hidden
 unless they are the open one.
 
-When the open directory is a Git checkout, the rail's bottom row shows its
-checked-out branch (`⎇ main`), under the folded `all` row. Outside a Git
-repository the row is absent and `all` sits at the bottom as usual. The branch
-is read on the Host, so it names the checkout the Session actually runs in, and
-it refreshes with the Session, on `r`, when the window regains focus, and
-periodically while the rail is visible.
+When the open directory is a Git checkout, the footer's left edge shows its
+checked-out branch (`⎇ main`), beside the context, speed, token and cache-hit
+readings and the model in the middle, with the rotating usage hint on the right.
+Outside a Git repository the branch is absent. The branch is read on the Host,
+so it names the checkout the Session actually runs in, and it refreshes with the
+Session, on `r`, when the window regains focus, and periodically.
 
 | Key | Behaviour |
 |---|---|
@@ -618,6 +617,16 @@ closes the column on its own.
 The focused cell is drawn as a filled block; the composer keeps its cursor on
 screen as a ghost of itself while a column has the keyboard (the cursor colour
 blended 80% into the background; a hollow glyph when colour is off).
+
+Local Markdown image links are previewed inside the buffer on terminals with
+Kitty or iTerm2 graphics: `Ctrl-V` with a clipboard image writes it beside the
+note (see [selecting and copying](#selecting-and-copying-text)) and draws the
+picture under the inserted link. The
+Host reads the image bytes through the Session's workspace route, so the preview
+works the same on local and SSH Hosts. A standalone image line keeps its source
+hidden while rendered, reveals it when the cursor is on that line or while
+inserting, and a terminal without a graphics protocol leaves the Markdown
+source untouched.
 
 ### Your own Neovim plugins
 

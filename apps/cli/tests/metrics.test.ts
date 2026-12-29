@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { emptyMetrics, formatTokens, tokensPerSecond, usageTotal } from '../src/tui/data/viewModel.js'
+import { cacheHitPercent, emptyMetrics, formatTokens, tokensPerSecond, usageTotal } from '../src/tui/data/viewModel.js'
 
 test('sums every disjoint bucket DSH reports, cache write included', () => {
   expect(usageTotal({ uncachedInputTokens: 120, cacheReadTokens: 380, cacheWriteTokens: 40, outputTokens: 60 }))
@@ -28,4 +28,14 @@ test('formats token totals the way pi does', () => {
   expect(formatTokens(1_000_000)).toBe('1.0M')
   expect(formatTokens(6_405_575)).toBe('6.4M')
   expect(formatTokens(118_000_000)).toBe('118M')
+})
+
+test('formats the cache-hit share of prompt-side input without rounding a partial hit to 100', () => {
+  expect(cacheHitPercent({})).toBeUndefined()
+  expect(cacheHitPercent({ promptTokens: 0, cacheReadTokens: 0 })).toBeUndefined()
+  expect(cacheHitPercent({ promptTokens: 350, cacheReadTokens: 300 })).toBe('85.7')
+  expect(cacheHitPercent({ promptTokens: 1000, cacheReadTokens: 980 })).toBe('98')
+  expect(cacheHitPercent({ promptTokens: 1000, cacheReadTokens: 1000 })).toBe('100')
+  expect(cacheHitPercent({ promptTokens: 1000, cacheReadTokens: 999 })).toBe('99.9')
+  expect(cacheHitPercent({ promptTokens: 10_000, cacheReadTokens: 9_999 })).toBe('99.99')
 })

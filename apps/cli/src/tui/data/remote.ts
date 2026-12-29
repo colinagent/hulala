@@ -111,6 +111,10 @@ export interface TerminalMetrics {
   decodeMs?: number
   /** Prompt and output tokens over the whole log (`tokenUsage`). */
   totalTokens?: number
+  /** Prompt-side input tokens over the whole log (`tokenUsage`). */
+  promptTokens?: number
+  /** Prompt tokens served from the provider cache (`tokenUsage`). */
+  cacheReadTokens?: number
 }
 
 /** One selectable model route. */
@@ -707,6 +711,18 @@ export interface HostWorkspaceFiles {
   stat(sessionId: string, path: string): Promise<WorkspaceFileStat>
   list(sessionId: string, path: string): Promise<WorkspaceDirectoryListing>
   read(sessionId: string, path: string, range?: { offset?: number; limit?: number }): Promise<WorkspaceFileText>
+  /**
+   * Read raw bytes of one file inside the Session's workspace.
+   *
+   * Absent on a fake Host and an older Host. The editor column uses it for
+   * inline Markdown image previews; the path is the Host's own absolute path
+   * from Neovim, and the Host still confines the read to the workspace.
+   */
+  readBytes?(
+    sessionId: string,
+    path: string,
+    options?: { readonly baseFile?: string; readonly range?: { readonly offset?: number; readonly length?: number } },
+  ): Promise<Uint8Array>
 }
 
 /** The transport's own view of the attachment, as DSH reports it. */
@@ -809,7 +825,7 @@ export interface TerminalBackend {
    * The branch is read on the Host, like every other workspace fact: the client
    * can be attached to another machine whose paths name nothing here. Absent on
    * a backend with no Git route (a fake Host in a test, an older Host), and the
-   * rail then simply leaves the branch row out.
+   * status band then simply leaves the branch out.
    */
   gitBranch?(cwd: string): Promise<string | undefined>
   /**
@@ -1727,13 +1743,17 @@ export async function createHostBackend(attachment: HostAttachment, context?: Co
 
   const workspaceFiles: HostWorkspaceFiles = {
     async stat(sessionId, path) {
-      return unwrap(await ctx.remote.workspaceFiles.stat(sessionId as never, path))
+      return unwrap(await ctx.remote.workspaceFiles.stat(sessionId as never, { path }))
     },
     async list(sessionId, path) {
-      return unwrap(await ctx.remote.workspaceFiles.list(sessionId as never, path))
+      return unwrap(await ctx.remote.workspaceFiles.list(sessionId as never, { path }))
     },
     async read(sessionId, path, range) {
-      return unwrap(await ctx.remote.workspaceFiles.read(sessionId as never, path, range ?? {}))
+      return unwrap(await ctx.remote.workspaceFiles.read(sessionId as never, { path }, range ?? {}))
+    },
+    async readBytes(sessionId, path, options) {
+      const value = unwrap(await ctx.remote.workspaceFiles.readBytes(sessionId as never, { path }, options ?? {}))
+      return value.data instanceof Uint8Array ? value.data : Uint8Array.from(value.data as never)
     },
   }
 
@@ -1805,11 +1825,21 @@ export async function createHostBackend(attachment: HostAttachment, context?: Co
     },
 
     async searchSessions(query) {
-      const value = unwrap(await ctx.remote.session.search({ query }))
-      return {
-        items: value.items.map(item => ({ sessionId: item.sessionId, snippet: item.snippet })),
-        hasMore: value.hasMore,
+      const abort = new AbortController()
+      const items: TerminalSearchItem[] = []
+      let hasMore = false
+      try {
+        for await (const frame of ctx.remote.session.searchStream({ query, archived: 'include' }, abort.signal)) {
+          if (frame.type === 'matches') {
+            for (const item of frame.items) items.push({ sessionId: item.sessionId, snippet: item.snippet })
+          } else if (frame.type === 'done') {
+            hasMore = frame.hasMore
+          }
+        }
+      } finally {
+        abort.abort()
       }
+      return { items, hasMore }
     },
 
     async ensureWorkspace(path) {

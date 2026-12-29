@@ -288,6 +288,7 @@ export const en: MessageTable = {
 
   'status.disconnected': ({ restart }) => `disconnected — reconnecting; ${restart} reopens this window`,
   'status.update': ({ version }) => `update ${version}`,
+  'status.cacheHit': ({ percent }) => `cache hit ${percent}%`,
   'status.pendingInteractions': ({ n }) => `${n} pending · switch Session to answer`,
   'status.parkedInteractions': ({ n, key }) => `${n} parked · ${key} reopens`,
   'status.updateAvailable': ({ version }) => `update  ${version} available; /update installs and restarts`,

@@ -50,7 +50,7 @@ test('records context pressure from the projection', () => {
   expect(reducer.metrics.contextLimit).toBe(128_000)
 })
 
-test('takes speed and the token total from the Host projections', () => {
+test('takes speed, the token total and the cache share from the Host projections', () => {
   const reducer = new ViewModelReducer()
   // A session call reports usage; the readings stay blank because only the Host's
   // whole-log projections may fill them.
@@ -60,8 +60,14 @@ test('takes speed and the token total from the Host projections', () => {
   }))
   expect(reducer.metrics).toEqual({})
   reducer.setSessionStats({ decodeMs: 1_000, decodeTokens: 400 })
-  reducer.setTokenUsage({ uncachedInputTokens: 10, cacheReadTokens: 300, cacheWriteTokens: 0, outputTokens: 5 })
-  expect(reducer.metrics).toEqual({ decodeTokens: 400, decodeMs: 1_000, totalTokens: 315 })
+  reducer.setTokenUsage({ uncachedInputTokens: 10, cacheReadTokens: 300, cacheWriteTokens: 40, outputTokens: 5 })
+  expect(reducer.metrics).toEqual({
+    decodeTokens: 400,
+    decodeMs: 1_000,
+    totalTokens: 355,
+    promptTokens: 350,
+    cacheReadTokens: 300,
+  })
 })
 
 test('repeated identical notices collapse into the one already shown', () => {

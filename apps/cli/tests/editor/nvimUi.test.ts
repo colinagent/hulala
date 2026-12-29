@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { visibleWidth } from '@earendil-works/pi-tui'
+import { resetCapabilitiesCache, setCapabilities, visibleWidth } from '@earendil-works/pi-tui'
 import { decodeMsgpack, encodeMsgpack, type Msgpack } from '../../src/tui/editor/msgpack.ts'
 import { NvimUi, keyNotation, mouseRequest } from '../../src/tui/editor/nvimUi.ts'
 
@@ -71,7 +71,13 @@ test('alt-modified input is one key, not an escape followed by text', () => {
 })
 
 /** A UI with no transport: `send` only records what would go on the wire. */
-function ui(options: { cols?: number; rows?: number; onBell?: () => void; onTitle?: (title: string) => void } = {}): {
+function ui(options: {
+  cols?: number
+  rows?: number
+  onBell?: () => void
+  onTitle?: (title: string) => void
+  readImage?: (path: string) => Promise<Uint8Array>
+} = {}): {
   session: NvimUi
   sent: Msgpack[]
   screens: () => number
@@ -93,6 +99,7 @@ function ui(options: { cols?: number; rows?: number; onBell?: () => void; onTitl
     onExit: () => undefined,
     ...(options.onBell === undefined ? {} : { onBell: options.onBell }),
     ...(options.onTitle === undefined ? {} : { onTitle: options.onTitle }),
+    ...(options.readImage === undefined ? {} : { readImage: options.readImage }),
   })
   return { session, sent, screens: () => screens }
 }
@@ -338,4 +345,96 @@ test('a wide character and its tail keep the row at the pane width', () => {
   const lines = session.renderScreen(6, 1, 'none', '')
   expect(lines[0]).toContain('你好a')
   expect(visibleWidth(lines[0] ?? '')).toBe(6)
+})
+
+
+/** One grid_line's cells for a plain string, one ASCII cell each. */
+function cellsOf(text: string): Msgpack[][] {
+  return Array.from(text, character => [character, 0])
+}
+
+/** One `hulala_images` notification, as Neovim's rpcnotify sends it. */
+function imageNotification(buf: number, images: unknown[]): Uint8Array {
+  return encodeMsgpack([2, 'hulala_images', [{ buf, images } as Msgpack]])
+}
+
+test('a marked image block becomes a kitty placement once its bytes arrive', async () => {
+  setCapabilities({ images: 'kitty', trueColor: true, hyperlinks: false })
+  try {
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const reads: string[] = []
+    const { session } = ui({
+      cols: 20,
+      rows: 4,
+      readImage: async (path) => { reads.push(path); return png },
+    })
+    session.feed(redraw(
+      ['grid_line', 1, 0, 0, cellsOf('top'), false],
+      ['grid_line', 1, 1, 0, cellsOf('HULALA_IMAGE:1:0'), false],
+      ['grid_line', 1, 2, 0, cellsOf('HULALA_IMAGE:1:1'), false],
+      ['grid_line', 1, 3, 0, cellsOf('bottom'), false],
+    ))
+    session.feed(imageNotification(1, [{ id: 1, path: '/workspace/assets/a.png', rows: 2, cols: 4, label: '![](assets/a.png)' }]))
+    // The first frame starts the Host read and reserves the rows; the second
+    // draws the placement once the bytes land.
+    session.renderScreen(20, 4, 'none', '')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const lines = session.renderScreen(20, 4, 'none', '')
+    expect(reads).toEqual(['/workspace/assets/a.png'])
+    expect(lines[0]).toContain('top')
+    expect(lines[1]).toContain('\u001b_G')
+    expect(lines.join('\n')).not.toContain('HULALA_IMAGE')
+    expect(lines[3]).toContain('bottom')
+  } finally {
+    resetCapabilitiesCache()
+  }
+})
+
+test('a preview whose top row scrolled off is cropped instead of dropped', async () => {
+  setCapabilities({ images: 'kitty', trueColor: true, hyperlinks: false })
+  try {
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const { session } = ui({ cols: 20, rows: 2, readImage: async () => png })
+    session.feed(redraw(['grid_line', 1, 0, 0, cellsOf('HULALA_IMAGE:2:1'), false]))
+    session.feed(imageNotification(1, [{ id: 2, path: '/workspace/assets/a.png', rows: 3, cols: 8 }]))
+    session.renderScreen(20, 2, 'none', '')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const lines = session.renderScreen(20, 2, 'none', '')
+    expect(lines[0]).toContain('\u001b_G')
+    expect(lines[0]).toContain('y=')
+    expect(lines[0]).toContain('r=1')
+  } finally {
+    resetCapabilitiesCache()
+  }
+})
+
+test('a preview that cannot be read falls back to its Markdown source', async () => {
+  setCapabilities({ images: 'kitty', trueColor: true, hyperlinks: false })
+  try {
+    const { session } = ui({
+      cols: 30,
+      rows: 3,
+      readImage: async () => { throw new Error('outside the workspace') },
+    })
+    session.feed(redraw(
+      ['grid_line', 1, 0, 0, cellsOf('HULALA_IMAGE:3:0'), false],
+      ['grid_line', 1, 1, 0, cellsOf('HULALA_IMAGE:3:1'), false],
+    ))
+    session.feed(imageNotification(1, [{ id: 3, path: '/outside/a.png', rows: 2, cols: 4, label: '![](../../a.png)' }]))
+    session.renderScreen(30, 3, 'none', '')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const lines = session.renderScreen(30, 3, 'none', '')
+    expect(lines[0]).toContain('![](../../a.png)')
+    expect(lines.join('\n')).not.toContain('\u001b_G')
+    expect(lines[1]?.trim()).toBe('')
+  } finally {
+    resetCapabilitiesCache()
+  }
+})
+
+test('text that looks like a preview marker without metadata is left alone', () => {
+  const { session } = ui({ cols: 30, rows: 2 })
+  session.feed(redraw(['grid_line', 1, 0, 0, cellsOf('HULALA_IMAGE:99:0'), false]))
+  const lines = session.renderScreen(30, 2, 'none', '')
+  expect(lines[0]).toContain('HULALA_IMAGE:99:0')
 })

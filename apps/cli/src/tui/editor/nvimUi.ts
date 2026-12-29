@@ -9,9 +9,19 @@
  *
  * @module hulala-cli/tui/editor/nvimUi
  */
-import { CURSOR_MARKER, visibleWidth, truncateToWidth } from '@earendil-works/pi-tui'
+import {
+  CURSOR_MARKER,
+  Image,
+  allocateImageId,
+  getCapabilities,
+  truncateToWidth,
+  visibleWidth,
+} from '@earendil-works/pi-tui'
+import { cropKittyImageLine } from '@earendil-works/pi-tui/dist/terminal-image.js'
 import { PASTE_IMAGE_LUA } from '@hulala/editor-home'
 import { Grid } from './grid.js'
+import { imageMediaTypeOf, type ClipboardImageMediaType } from '../clipboard.js'
+import { createPngTranscoder, type PngTranscoder } from '../view/pngTranscoder.js'
 import { decodeKeys, keyNotation, notationOf, type KeyInput } from '../input/keys.js'
 import { decodeMsgpack, encodeMsgpack, type Msgpack } from './msgpack.js'
 import { sgrSequence } from '../pane/ghosttyVt.js'
@@ -63,6 +73,15 @@ export interface NvimUiOptions {
   /** Neovim's window title, e.g. when its `titlestring` changes. */
   readonly onTitle?: (title: string) => void
   /**
+   * Read one local image the Markdown preview points at.
+   *
+   * The path is on the Host, where Neovim parsed the link; the client asks the
+   * Host's workspace-files route for the bytes. Absent when the terminal has no
+   * graphics protocol or the Host cannot read files, and then the preview stays
+   * plain Markdown.
+   */
+  readonly readImage?: (path: string) => Promise<Uint8Array>
+  /**
    * Neovim's diagnostics.
    *
    * A warning on stderr is not a failure: Neovim keeps running and the column
@@ -105,6 +124,28 @@ function numberOf(value: Msgpack | undefined): number | undefined {
   return typeof value === 'number' ? value : undefined
 }
 
+/** One local image preview Neovim placed placeholder rows for. */
+interface EditorImagePreview {
+  readonly id: number
+  readonly path: string
+  readonly rows: number
+  readonly cols: number
+  readonly label?: string
+}
+
+/** What the client knows about one image file, shared by every preview of it. */
+type PreviewPathState =
+  | { readonly status: 'pending' }
+  | { readonly status: 'ready'; readonly base64: string; readonly mediaType: ClipboardImageMediaType }
+  | { readonly status: 'failed' }
+
+/** One preview's placement identity and cached Image component. */
+interface PreviewImageEntry {
+  readonly imageId: number
+  component?: Image
+  componentKey?: string
+}
+
 /**
  * One Neovim UI session.
  *
@@ -133,12 +174,23 @@ export class NvimUi {
   private mouseEnabled = false
   private nextRequest = 0
   private disposed = false
+  /** Preview metadata Neovim sent, keyed by its marker id. */
+  private readonly imagePreviews = new Map<number, EditorImagePreview>()
+  /** Which preview ids each buffer last reported, so a stale one can be dropped. */
+  private readonly imagePreviewsByBuffer = new Map<number, Set<number>>()
+  /** Image bytes on their way back from the Host, shared by previews of one path. */
+  private readonly imagePaths = new Map<string, PreviewPathState>()
+  /** Allocation and converted component per preview id. */
+  private readonly imageEntries = new Map<number, PreviewImageEntry>()
+  /** Loads the PNG converter the first time a non-PNG image is drawn. */
+  private readonly transcoder: PngTranscoder
 
   constructor(options: NvimUiOptions) {
     this.options = options
     this.cols = options.cols
     this.rows = options.rows
     this.grid = new Grid(options.cols, options.rows)
+    this.transcoder = createPngTranscoder()
     // The session owns its channel's plumbing: a column that forgot to subscribe
     // would render a blank grid forever, which is a failure with no symptom.
     options.channel.onData(chunk => this.feed(chunk))
@@ -154,6 +206,19 @@ export class NvimUi {
       this.grid.reset(this.cols, this.rows)
       this.cursor = { row: 0, col: 0 }
       this.request('nvim_ui_attach', [this.cols, this.rows, { ext_linegrid: true, rgb: this.options.color }])
+      if (this.options.readImage !== undefined) {
+        // The replay carries the image placeholder rows; ask the editor to send
+        // its preview metadata again so they can be replaced by the pictures.
+        this.request('nvim_exec_lua', [
+          'local refresh = rawget(_G, "HulalaImagePreviewRefresh")\n'
+          + 'if type(refresh) == "function" then\n'
+          + '  for _, win in ipairs(vim.api.nvim_list_wins()) do\n'
+          + '    pcall(refresh, vim.api.nvim_win_get_buf(win))\n'
+          + '  end\n'
+          + 'end',
+          [],
+        ])
+      }
       this.options.onScreen()
     })
     // The first thing a UI does: become a UI. The channel buffers this until the
@@ -193,8 +258,13 @@ export class NvimUi {
    */
   private handle(message: Msgpack): void {
     if (!Array.isArray(message)) return
-    const [type, , payload] = message
+    const [type, method, payload] = message
     if (type !== 2) return
+    if (method === 'hulala_images') {
+      if (this.mergeImagePreviews(payload ?? null)) this.options.onScreen()
+      return
+    }
+    if (method !== 'redraw') return
     if (!Array.isArray(payload)) return
     for (const group of payload) {
       if (!Array.isArray(group)) continue
@@ -204,6 +274,258 @@ export class NvimUi {
       }
     }
     this.options.onScreen()
+  }
+
+  /**
+   * Replace one buffer's preview metadata from a `hulala_images` notification.
+   *
+   * Lua sends the metadata as the notification's argument list, so the map is
+   * the first argument. Unknown fields are ignored rather than trusted: the
+   * sender is Neovim, but every number here sizes a placement and every path
+   * becomes a Host read.
+   * @param payload - the RPC notification arguments.
+   * @returns whether anything changed.
+   */
+  private mergeImagePreviews(payload: Msgpack): boolean {
+    const args = Array.isArray(payload) ? payload : [payload]
+    const record = args[0]
+    if (record === null || typeof record !== 'object' || Array.isArray(record) || record instanceof Uint8Array) {
+      return false
+    }
+    const fields = record as Record<string, Msgpack>
+    const buf = numberOf(fields.buf) ?? 0
+    const list = Array.isArray(fields.images) ? fields.images : []
+    const next = new Set<number>()
+    for (const item of list) {
+      if (item === null || typeof item !== 'object' || Array.isArray(item) || item instanceof Uint8Array) continue
+      const entry = item as Record<string, Msgpack>
+      const id = numberOf(entry.id)
+      const rows = numberOf(entry.rows)
+      const cols = numberOf(entry.cols)
+      const path = entry.path
+      const label = entry.label
+      if (id === undefined || !Number.isSafeInteger(id) || id <= 0) continue
+      if (typeof path !== 'string' || path === '' || path.length > 4096) continue
+      if (rows === undefined || !Number.isSafeInteger(rows) || rows < 1 || rows > 64) continue
+      if (cols === undefined || !Number.isSafeInteger(cols) || cols < 1 || cols > 500) continue
+      if (label !== undefined && (typeof label !== 'string' || label.length > 4096)) continue
+      this.imagePreviews.set(id, {
+        id,
+        path,
+        rows,
+        cols,
+        ...(typeof label === 'string' ? { label } : {}),
+      })
+      next.add(id)
+    }
+    const previous = this.imagePreviewsByBuffer.get(buf)
+    if (previous !== undefined) {
+      for (const id of previous) {
+        if (next.has(id)) continue
+        this.imagePreviews.delete(id)
+        this.imageEntries.delete(id)
+      }
+    }
+    this.imagePreviewsByBuffer.set(buf, next)
+    return true
+  }
+
+  /**
+   * Find the marker a virtual placeholder row carries.
+   *
+   * Every row of a preview block carries its own id and row index, so a block
+   * whose top has scrolled above the viewport can still be cropped onto the rows
+   * that remain visible. Only a marker whose id is in the current metadata is a
+   * placeholder: ordinary document text that happens to contain the prefix stays
+   * untouched.
+   */
+  private previewMarker(row: number): { id: number; index: number; col: number } | undefined {
+    const cells = this.grid.row(row)?.cells
+    if (cells === undefined) return undefined
+    for (let col = 0; col < cells.length; col += 1) {
+      const first = cells[col]?.text ?? ''
+      if (!first.startsWith('H')) continue
+      let text = ''
+      for (let at = col; at < cells.length && at < col + 48; at += 1) text += cells[at]?.text ?? ''
+      const match = /^HULALA_IMAGE:(\d+):(\d+)/u.exec(text)
+      if (match === null) continue
+      const id = Number(match[1])
+      if (!this.imagePreviews.has(id)) continue
+      return { id, index: Number(match[2]), col }
+    }
+    return undefined
+  }
+
+  /** Start one image file's read, or return the read already running. */
+  private imagePathState(preview: EditorImagePreview): PreviewPathState {
+    const existing = this.imagePaths.get(preview.path)
+    if (existing !== undefined) return existing
+    const pending: PreviewPathState = { status: 'pending' }
+    this.imagePaths.set(preview.path, pending)
+    const readImage = this.options.readImage
+    if (readImage === undefined) {
+      this.imagePaths.set(preview.path, { status: 'failed' })
+      return { status: 'failed' }
+    }
+    void Promise.resolve()
+      .then(() => readImage(preview.path))
+      .then(
+        (bytes) => {
+          if (this.disposed) return
+          const mediaType = imageMediaTypeOf(bytes)
+          this.imagePaths.set(preview.path, mediaType === undefined
+            ? { status: 'failed' }
+            : { status: 'ready', base64: Buffer.from(bytes).toString('base64'), mediaType })
+          this.options.onScreen()
+        },
+        () => {
+          if (this.disposed) return
+          this.imagePaths.set(preview.path, { status: 'failed' })
+          this.options.onScreen()
+        },
+      )
+    return pending
+  }
+
+  /** The Image component for one preview, rebuilt when its box changes. */
+  private imageComponent(preview: EditorImagePreview, state: Extract<PreviewPathState, { status: 'ready' }>): Image {
+    let entry = this.imageEntries.get(preview.id)
+    if (entry === undefined) {
+      entry = { imageId: allocateImageId() }
+      this.imageEntries.set(preview.id, entry)
+    }
+    const key = `${preview.path}|${String(preview.cols)}x${String(preview.rows)}`
+    if (entry.component === undefined || entry.componentKey !== key) {
+      entry.component = new Image(
+        state.base64,
+        state.mediaType,
+        { fallbackColor: (text: string) => text },
+        {
+          maxWidthCells: preview.cols,
+          maxHeightCells: preview.rows,
+          imageId: entry.imageId,
+          ...(preview.label === undefined ? {} : { filename: preview.label }),
+        },
+      )
+      entry.componentKey = key
+    }
+    return entry.component
+  }
+
+  /** Redraw once the PNG converter settles, dropping cached fallback lines. */
+  private settleTranscoder(): void {
+    for (const entry of this.imageEntries.values()) entry.component?.invalidate()
+    if (!this.disposed) this.options.onScreen()
+  }
+
+  /**
+   * Turn every visible placeholder block into the image rows the renderer draws.
+   *
+   * Kitty placements start at the anchor row and extend downward, so a block
+   * whose top is clipped is cropped with `cropKittyImageLine` instead of being
+   * dropped. iTerm2 cannot crop a placement; it is drawn only while its top row
+   * is visible.
+   */
+  private planImages(width: number, height: number): Map<number, string> {
+    const overrides = new Map<number, string>()
+    const markers: Array<{ row: number; id: number; index: number; col: number }> = []
+    for (let row = 0; row < height; row += 1) {
+      const marker = this.previewMarker(row)
+      if (marker !== undefined) markers.push({ row, ...marker })
+    }
+    if (markers.length === 0) return overrides
+    const put = (row: number, line: string): void => { overrides.set(row, fit(line, width)) }
+    const blank = (row: number): void => { put(row, '') }
+    let at = 0
+    while (at < markers.length) {
+      const first = markers[at]!
+      const run = [first]
+      let next = at + 1
+      while (next < markers.length) {
+        const candidate = markers[next]!
+        if (candidate.id !== first.id || candidate.row !== run[run.length - 1]!.row + 1) break
+        run.push(candidate)
+        next += 1
+      }
+      at = next
+      const preview = this.imagePreviews.get(first.id)
+      if (preview === undefined) {
+        for (const marker of run) blank(marker.row)
+        continue
+      }
+      const startCol = Math.min(Math.max(0, first.col), Math.max(0, width - 1))
+      const available = Math.max(1, width - startCol)
+      const fallback = (): void => {
+        const label = preview.label ?? preview.path
+        put(first.row, ' '.repeat(startCol) + truncateToWidth(label, available, '…'))
+        for (let index = 1; index < run.length; index += 1) blank(run[index]!.row)
+      }
+      const state = this.imagePathState(preview)
+      if (state.status === 'pending') {
+        for (const marker of run) blank(marker.row)
+        continue
+      }
+      if (state.status === 'failed') {
+        fallback()
+        continue
+      }
+      const graphics = getCapabilities().images
+      if (graphics === 'kitty' && state.mediaType !== 'image/png') {
+        const ready = this.transcoder.ensure(() => { this.settleTranscoder() })
+        if (ready === 'loading') {
+          for (const marker of run) blank(marker.row)
+          continue
+        }
+        if (ready === 'unavailable') {
+          fallback()
+          continue
+        }
+      }
+      let lines: readonly string[]
+      try {
+        lines = this.imageComponent(preview, state).render(available)
+      } catch {
+        lines = []
+      }
+      if (lines.length === 0) {
+        fallback()
+        continue
+      }
+      if (graphics === 'kitty') {
+        const total = lines.length
+        const hidden = first.index
+        if (hidden < 0 || hidden >= total) {
+          for (const marker of run) blank(marker.row)
+          continue
+        }
+        const visible = Math.min(run.length, total - hidden)
+        if (visible <= 0) {
+          for (const marker of run) blank(marker.row)
+          continue
+        }
+        let sequence = lines[0] ?? ''
+        if (sequence === '') {
+          fallback()
+          continue
+        }
+        if (hidden > 0 || visible < total) sequence = cropKittyImageLine(sequence, hidden, visible)
+        put(first.row, ' '.repeat(startCol) + sequence)
+        for (let index = 1; index < run.length; index += 1) blank(run[index]!.row)
+      } else if (graphics === 'iterm2') {
+        const total = lines.length
+        if (first.index !== 0 || run.length < total) {
+          for (const marker of run) blank(marker.row)
+          continue
+        }
+        for (let index = 0; index < run.length; index += 1) {
+          if (index < total) put(run[index]!.row, ' '.repeat(startCol) + (lines[index] ?? ''))
+          else blank(run[index]!.row)
+        }
+      } else {
+        fallback()
+      }
+    }
+    return overrides
   }
 
   /** Apply one UI event. */
@@ -334,8 +656,14 @@ export class NvimUi {
     if (this.disposed) return []
     this.resize(width, height)
     const where = cursor === 'none' ? undefined : this.cursor
+    const overrides = this.planImages(width, height)
     const lines: string[] = []
     for (let row = 0; row < height; row += 1) {
+      const overridden = overrides.get(row)
+      if (overridden !== undefined) {
+        lines.push(overridden)
+        continue
+      }
       const cells = this.grid.row(row)?.cells ?? []
       let line = ''
       let open = ''

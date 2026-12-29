@@ -42,6 +42,16 @@ import {
   thinkingLevelsOf,
 } from '../data/thinkingLevel.js'
 
+/**
+ * How often the status band re-reads the open directory's Git branch.
+ *
+ * The checkout can move under the window (the agent or the shell column runs
+ * `git switch`) and no Host event names that, so a quiet poll keeps the branch
+ * honest; switching Sessions, pressing `r` and regaining window focus refresh
+ * it sooner.
+ */
+const BRANCH_REFRESH_MS = 5_000
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** The open Session, its directory, model and list. */
@@ -61,6 +71,8 @@ declare module '@deepseek-ai/cordis' {
 export interface TuiSession {
   readonly id: string | undefined
   readonly cwd: string
+  /** Checked-out Git branch of `cwd`; absent outside a Git checkout. */
+  readonly branch: string | undefined
   readonly model: TerminalModel | undefined
   /**
    * The thinking level the model runs at: the effort `/model` or `/thinking`
@@ -131,6 +143,12 @@ export function apply(ctx: Context, config: SessionPluginConfig): void {
 
   let id: string | undefined
   let cwd = config.cwd
+  /** The open directory's branch, absent outside a Git checkout. */
+  let branch: string | undefined
+  /** The directory the newest branch read names. */
+  let branchCwd: string | undefined
+  /** Dropped out-of-order answers: only the newest read may fill the band. */
+  let branchGeneration = 0
   let model: TerminalModel | undefined
   /** The Host catalog, kept for the thinking level and for `/model`. */
   let catalog: TerminalModelCatalog | undefined
@@ -165,6 +183,44 @@ export function apply(ctx: Context, config: SessionPluginConfig): void {
     repaint()
   }
   const announceChange = (): void => { ctx.emit('hulala/session-changed') }
+
+  /**
+   * Read the branch of the open directory, when it changed or when forced.
+   *
+   * A changed directory clears the old branch before the read so another tree's
+   * branch never sits in the band while the Host answers. Every failure is "no
+   * branch", never an error in the footer.
+   */
+  const loadBranch = (force = false): void => {
+    const target = cwd
+    const changed = branchCwd !== target
+    if (!force && !changed) return
+    branchCwd = target
+    if (changed && branch !== undefined) {
+      branch = undefined
+      render.request()
+    }
+    const generation = ++branchGeneration
+    const read = backend.gitBranch
+    if (read === undefined) {
+      if (branch !== undefined) {
+        branch = undefined
+        render.request()
+      }
+      return
+    }
+    void read.call(backend, target)
+      .then((value) => {
+        if (generation !== branchGeneration) return
+        branch = value
+        render.request()
+      })
+      .catch(() => {
+        if (generation !== branchGeneration) return
+        branch = undefined
+        render.request()
+      })
+  }
 
   /**
    * Read the Host catalog and keep it.
@@ -424,6 +480,7 @@ export function apply(ctx: Context, config: SessionPluginConfig): void {
 
     const summary = sessions.find(session => session.sessionId === next)
     cwd = summary?.cwd ?? directory ?? config.cwd
+    loadBranch()
     model = summary?.model
     permission = summary?.permission
     // A column belongs to the directory it was started in, so a different
@@ -526,6 +583,7 @@ export function apply(ctx: Context, config: SessionPluginConfig): void {
     } catch {
       // A failed re-read keeps the list the events have already built.
     }
+    loadBranch(true)
     announceChange()
     repaint()
   }
@@ -952,9 +1010,29 @@ export function apply(ctx: Context, config: SessionPluginConfig): void {
     }
   }, 'hulala: session stream')
 
+  // A window that just came back to the front is the one moment a checkout made
+  // elsewhere is likely to have moved; read it before the next frame. The quiet
+  // poll keeps the band honest while it stays in front.
+  ctx.hulalaTerminal.observeFocus((focusedNow) => {
+    if (focusedNow) loadBranch(true)
+  })
+  ctx.effect(() => {
+    const timer = backend.gitBranch === undefined
+      ? undefined
+      : setInterval(() => { loadBranch(true) }, BRANCH_REFRESH_MS)
+    timer?.unref?.()
+    return () => {
+      branchGeneration += 1
+      if (timer !== undefined) clearInterval(timer)
+    }
+  }, 'hulala: branch')
+
+  loadBranch()
+
   ctx.provide('hulalaSession', {
     get id() { return id },
     get cwd() { return cwd },
+    get branch() { return branch },
     get model() { return model },
     get thinkingLevel() { return thinkingLevelOf(model, catalog) },
     get permission() { return permission },
